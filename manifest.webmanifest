@@ -1,0 +1,20 @@
+{
+  "name": "LCC Staff — Suivi technique",
+  "short_name": "LCC Staff",
+  "description": "Suivi des problèmes, défauts et améliorations — Le Commandant Charcot",
+  "lang": "fr",
+  "start_url": "./#/accueil",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b2545",
+  "theme_color": "#0b2545",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Nouvelle fiche", "url": "./#/nouvelle", "icons": [{ "src": "img/icon-96.png", "sizes": "96x96" }] },
+    { "name": "Plan du navire", "url": "./#/plan", "icons": [{ "src": "img/icon-96.png", "sizes": "96x96" }] }
+  ]
+}
