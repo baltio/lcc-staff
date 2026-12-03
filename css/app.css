@@ -159,6 +159,19 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.chip:focus-visible{o
 .kpi.ok{border-top-color:var(--ok)}
 .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:.8rem}
 .hero h1{margin:0}
+/* Illustrations : banquise (jour), aurore boréale (nuit / passerelle), passerelle (relève) */
+:root{--hero-img:url(../img/illus/banquise.webp);--hero-pos:center 42%}
+.theme-nuit,.theme-passerelle{--hero-img:url(../img/illus/aurore.webp);--hero-pos:center 40%}
+.hero.photo{min-height:190px;padding:1.1rem 1.2rem .4rem;border-radius:14px;color:#fff;box-shadow:var(--shadow);
+  background:linear-gradient(180deg,rgba(6,18,34,0) 25%,rgba(6,18,34,.72)),linear-gradient(90deg,rgba(6,18,34,.55),rgba(6,18,34,0) 65%),var(--hero-img) var(--hero-pos)/cover no-repeat,var(--navy)}
+.hero.photo h1{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+.hero.photo .hero-date{color:#e3edf7;text-transform:capitalize;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+@media (min-width:900px){.hero.photo{min-height:230px}}
+.photo-banner{position:relative;display:flex;align-items:flex-end;border-radius:12px;overflow:hidden;background-size:cover;background-repeat:no-repeat;background-color:var(--navy)}
+.photo-banner h1{margin:0;padding:.8rem 1rem;color:#fff;width:100%;text-shadow:0 1px 6px rgba(0,0,0,.5);background:linear-gradient(180deg,rgba(6,18,34,0),rgba(6,18,34,.7))}
+.welcome-img{height:150px;margin-bottom:.8rem;background-image:url(../img/illus/banquise.webp);background-position:center 45%}
+.releve-img{height:200px;margin:-.2rem 0 1rem;background-image:url(../img/illus/passerelle.webp);background-position:center 30%}
+@media print{.hero.photo,.photo-banner{display:none}}
 .quick{display:flex;gap:.5rem;flex-wrap:wrap;margin:.8rem 0}
 
 .bars{display:flex;flex-direction:column;gap:.45rem}

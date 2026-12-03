@@ -182,6 +182,7 @@ const App = {
   },
   welcome() {
     const body = el(`<div>
+      <div class="photo-banner welcome-img" role="img" aria-label="Le Commandant Charcot dans la banquise"></div>
       <p>Suivi des problèmes, défauts et améliorations repérés pendant les rondes du <b>Commandant Charcot</b>.</p>
       <div class="card" style="text-align:center;background:var(--surface-2)">
         <p style="margin-top:0"><b>Vos fiches dans votre Google Drive</b><br><span class="small muted">Sauvegarde automatique et accès depuis votre téléphone et votre PC. L'application ne voit que les fichiers qu'elle crée.</span></p>

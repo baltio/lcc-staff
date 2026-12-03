@@ -102,7 +102,7 @@ Views.releve = () => {
   $('#view').innerHTML = `
     <div class="grid grid-2">
       <div class="card">
-        <h1 style="margin-top:0">Préparer la relève</h1>
+        <div class="photo-banner releve-img" role="img" aria-label="Passerelle du Commandant Charcot"><h1>Préparer la relève</h1></div>
         <div class="grid grid-2">
           <div><label class="f">Date</label><input type="date" id="rl-date" value="${draft.date}"></div>
           <div><label class="f">Fiches clôturées depuis</label><input type="date" id="rl-dep" value="${draft.depuis}"></div>

@@ -58,8 +58,8 @@ Views.home = () => {
   const events = all.flatMap(f => f.journal.map(j => ({ f, j }))).sort((a, b) => b.j.date.localeCompare(a.j.date)).slice(0, 8);
 
   $('#view').innerHTML = `
-    <div class="hero">
-      <div><div class="muted small">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    <div class="hero photo">
+      <div><div class="small hero-date">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
       <h1>${hello}${name ? ' ' + esc(name.split(' ')[0]) : ''}</h1></div>
       <div class="quick">
         <a class="btn primary" href="#/nouvelle">＋ Nouvelle fiche</a>

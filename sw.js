@@ -1,11 +1,12 @@
 /* Service worker LCC Staff : fonctionnement hors ligne + notifications de rappel.
    Changer VERSION à chaque mise à jour de l'application. */
-const VERSION = 'lcc-staff-1.2.0';
+const VERSION = 'lcc-staff-1.3.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/db.js', 'js/store.js', 'js/merge.js', 'js/drive.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',
   'js/exporter.js', 'js/reports.js', 'js/views.js', 'js/views-fiche.js', 'js/views-more.js', 'js/app.js',
   'img/icon-192.png', 'img/icon-512.png', 'img/icon-96.png',
+  'img/illus/banquise.webp', 'img/illus/aurore.webp', 'img/illus/passerelle.webp',
   'fonts/Barlow-400-latin.woff2', 'fonts/Barlow-600-latin.woff2', 'fonts/BarlowCondensed-600-latin.woff2', 'fonts/BarlowCondensed-700-latin.woff2'
 ];
 
