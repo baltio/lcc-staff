@@ -1,7 +1,7 @@
 /* Fichier navire (.lccpack) : plans des ponts + locaux.
-   Il n'est pas publié avec l'application (le plan général du navire ne doit pas être public).
-   Chaque utilisateur l'importe une fois ; il est ensuite copié dans son Google Drive et récupéré
-   automatiquement sur ses autres appareils. */
+   Publié avec l'application (navire.lccpack) : téléchargé au premier lancement, puis gardé dans
+   l'appareil pour le hors ligne. Retéléchargé seulement quand packVersion (staff-config.json) change.
+   L'import manuel d'un autre fichier reste possible (Paramètres › Plan du navire). */
 'use strict';
 
 const PACK_FILE = 'navire.lccpack';
@@ -12,9 +12,13 @@ const Pack = {
 
   async load() {
     let p = await DB.get('pack');
-    if (!p) {
-      // copie locale éventuelle (lanceur PC) — absente de la version publiée
-      try { const r = await fetch(PACK_FILE, { cache: 'no-store' }); if (r.ok) { p = await r.json(); if (this.valid(p)) await DB.set('pack', p); else p = null; } } catch (e) {}
+    const want = window.LCC_CONFIG && LCC_CONFIG.packVersion;
+    const stale = p && want && p.created !== want && !p.imported;
+    if ((!p || stale) && navigator.onLine) {
+      try {
+        const r = await fetch(PACK_FILE + (want ? '?v=' + encodeURIComponent(want) : ''), { cache: 'no-store' });
+        if (r.ok) { const n = await r.json(); if (this.valid(n)) { p = n; await DB.set('pack', p); } }
+      } catch (e) { console.warn('Plan du navire non téléchargé', e); }
     }
     if (p && this.valid(p)) this.use(p);
   },
@@ -42,6 +46,7 @@ const Pack = {
     let p;
     try { p = JSON.parse(await file.text()); } catch (e) { throw new Error('Ce fichier n\'est pas un fichier navire LCC Staff.'); }
     if (!this.valid(p)) throw new Error('Ce fichier n\'est pas un fichier navire LCC Staff.');
+    p.imported = true;
     await DB.set('pack', p);
     this.use(p);
     Settings.set('packDriveId', null); // à (re)copier dans Drive
@@ -55,11 +60,14 @@ const Pack = {
   /* Fenêtre d'import, utilisée partout où le plan manque */
   askImport(after) {
     const body = el(`<div>
-      <p>Le plan du navire n'est pas encore installé sur cet appareil.</p>
-      <p class="small muted">Le fichier navire (<b>.lccpack</b>) contient les plans des ponts et la liste des locaux. Il vous est transmis par le Second Capitaine ou l'officier qui gère LCC Staff (clé USB, e-mail, Drive…). Il n'est pas en ligne car le plan du navire n'est pas public.</p>
-      <p class="small muted">Une fois importé, il est copié dans votre Google Drive : vos autres appareils le récupèrent tout seuls.</p>
+      <p>Le plan du navire n'a pas encore pu être téléchargé sur cet appareil.</p>
+      <p class="small muted">Il se télécharge automatiquement (4,6 Mo) au lancement de l'application quand l'appareil a accès à Internet, puis reste disponible hors ligne. Vous pouvez aussi importer un fichier navire (<b>.lccpack</b>) reçu par ailleurs.</p>
     </div>`);
-    openModal({ title: 'Plan du navire', body, actions: [{ label: 'Plus tard' }, { label: '⇪ Importer le fichier navire', cls: 'primary', onClick: async () => {
+    openModal({ title: 'Plan du navire', body, actions: [{ label: 'Plus tard' }, { label: '⟳ Télécharger', onClick: async () => {
+      await this.load();
+      if (this.available()) { toast('Plan installé', 'ok'); after ? after() : App.render(); }
+      else toast('Téléchargement impossible : vérifiez la connexion Internet.', 'err');
+    } }, { label: '⇪ Importer un fichier', cls: 'primary', onClick: async () => {
       const [f] = await pickFiles({ accept: '.lccpack,application/json' });
       if (!f) return;
       try { await this.importFile(f); toast('Plan installé : ' + this.summary(), 'ok', 5000); after ? after() : App.render(); }

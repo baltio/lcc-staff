@@ -373,7 +373,7 @@ FicheView.edit = (id) => {
     if (!Pack.available() && !(L && L.deck)) {
       // sans fichier navire : lieu en texte libre
       $('#fe-lieu').innerHTML = `<input type="text" id="fe-lieu-txt" value="${esc(L ? L.zoneName || '' : '')}" placeholder="Lieu (ex : cabine 4.12, local CO2, pont 6 bâbord…)">
-        <p class="small muted" style="margin:.3rem 0 0">Pour localiser sur le plan, <a href="#" id="fe-pack">importez le fichier navire</a>.</p>`;
+        <p class="small muted" style="margin:.3rem 0 0">Plan du navire pas encore téléchargé — <a href="#" id="fe-pack">le télécharger</a>.</p>`;
       $('#fe-lieu-txt').oninput = e => { const v = e.target.value.trim(); D.lieu = v ? { zoneName: v, deck: null, x: null, y: null } : null; };
       $('#fe-pack').onclick = e => { e.preventDefault(); Pack.askImport(() => drawLieu()); };
       return;

@@ -172,7 +172,6 @@ const Sync = {
         Drive.newToken = false;
       }
       const folders = await Drive.folders();
-      await this.syncPack(folders.root);
       // 1. envoyer les pièces jointes nouvelles
       await this.pushBlobs(folders.att);
       // 2. lire, fusionner, écrire

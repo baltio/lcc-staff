@@ -182,10 +182,10 @@ Views.plan = (params) => {
   App.setTitle('Plan du navire');
   if (!Pack.available()) {
     $('#view').innerHTML = `<div class="card" style="max-width:640px;margin:1rem auto;text-align:center">
-      <div style="font-size:3rem">⌖</div><h2>Plan du navire non installé</h2>
-      <p>Importez le <b>fichier navire</b> (.lccpack) qui vous a été transmis : plans des ponts et liste des locaux.</p>
-      <p class="small muted">Il n'est pas publié en ligne car le plan général du navire n'est pas public. Une fois importé, il est copié dans votre Google Drive et vos autres appareils le récupèrent automatiquement.</p>
-      <button class="btn primary" id="pk-imp">⇪ Importer le fichier navire</button></div>`;
+      <div style="font-size:3rem">⌖</div><h2>Plan du navire pas encore téléchargé</h2>
+      <p>Le plan se télécharge automatiquement (4,6 Mo) dès que l'appareil a accès à Internet, puis reste disponible hors ligne.</p>
+      <div class="btn-row" style="justify-content:center"><button class="btn primary" id="pk-dl">⟳ Télécharger maintenant</button><button class="btn" id="pk-imp">⇪ Importer un fichier navire</button></div></div>`;
+    $('#pk-dl').onclick = async () => { await Pack.load(); if (Pack.available()) { toast('Plan installé', 'ok'); Views.plan(params); } else toast('Téléchargement impossible : vérifiez la connexion Internet.', 'err'); };
     $('#pk-imp').onclick = () => Pack.askImport();
     return;
   }
