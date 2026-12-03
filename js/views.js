@@ -59,6 +59,7 @@ Views.home = () => {
 
   $('#view').innerHTML = `
     <div class="hero photo">
+      <img class="hero-mono" src="img/logo/monogramme-blanc.png" alt="">
       <div><div class="small hero-date">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
       <h1>${hello}${name ? ' ' + esc(name.split(' ')[0]) : ''}</h1></div>
       <div class="quick">

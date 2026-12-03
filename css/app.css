@@ -74,7 +74,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 #bottomnav a.fab span{width:58px;height:58px;margin-top:-26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-size:2rem;box-shadow:0 4px 14px rgba(0,0,0,.25);border:4px solid var(--bg)}
 
 .brand{display:flex;gap:.7rem;align-items:center;padding:1rem}
-.brand-mark{width:42px;height:42px;object-fit:contain;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+.brand-mark{width:40px;height:46px;object-fit:contain;flex:none}
+.brand .grow{min-width:0}
+.brand-wm{display:block;width:100%;max-width:170px;height:auto;margin-top:.35rem;opacity:.92}
 .brand-name{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.4rem;color:#fff;letter-spacing:.5px}
 .brand-sub{font-size:.78rem;color:var(--side-muted);text-transform:uppercase;letter-spacing:1px}
 .navlist a{display:flex;align-items:center;gap:.75rem;padding:.7rem 1rem;color:var(--side-text);text-decoration:none;border-left:3px solid transparent;font-size:1rem}
@@ -163,14 +165,19 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.chip:focus-visible{o
 :root{--hero-img:url(../img/illus/banquise.webp);--hero-pos:center 42%}
 .theme-nuit,.theme-passerelle{--hero-img:url(../img/illus/aurore.webp);--hero-pos:center 40%}
 .hero.photo{min-height:190px;padding:1.1rem 1.2rem .4rem;border-radius:14px;color:#fff;box-shadow:var(--shadow);
-  background:linear-gradient(180deg,rgba(6,18,34,0) 25%,rgba(6,18,34,.72)),linear-gradient(90deg,rgba(6,18,34,.55),rgba(6,18,34,0) 65%),var(--hero-img) var(--hero-pos)/cover no-repeat,var(--navy)}
+  background:radial-gradient(ellipse 230px 140px at calc(100% - 70px) 55px,rgba(6,18,34,.55),rgba(6,18,34,0)),linear-gradient(180deg,rgba(6,18,34,0) 25%,rgba(6,18,34,.72)),linear-gradient(90deg,rgba(6,18,34,.55),rgba(6,18,34,0) 65%),var(--hero-img) var(--hero-pos)/cover no-repeat,var(--navy)}
 .hero.photo h1{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.45)}
 .hero.photo .hero-date{color:#e3edf7;text-transform:capitalize;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 @media (min-width:900px){.hero.photo{min-height:230px}}
 .photo-banner{position:relative;display:flex;align-items:flex-end;border-radius:12px;overflow:hidden;background-size:cover;background-repeat:no-repeat;background-color:var(--navy)}
 .photo-banner h1{margin:0;padding:.8rem 1rem;color:#fff;width:100%;text-shadow:0 1px 6px rgba(0,0,0,.5);background:linear-gradient(180deg,rgba(6,18,34,0),rgba(6,18,34,.7))}
-.welcome-img{height:150px;margin-bottom:.8rem;background-image:url(../img/illus/banquise.webp);background-position:center 45%}
+.welcome-img{height:150px;margin-bottom:.8rem;background-image:linear-gradient(90deg,rgba(6,18,34,.7),rgba(6,18,34,.35) 32%,rgba(6,18,34,0) 55%),url(../img/illus/banquise.webp);background-position:center,center 45%;background-size:cover,cover}
 .releve-img{height:200px;margin:-.2rem 0 1rem;background-image:url(../img/illus/passerelle.webp);background-position:center 30%}
+.hero.photo{position:relative}
+.hero-mono{position:absolute;top:.9rem;right:1rem;height:58px;width:auto;opacity:.95;filter:drop-shadow(0 1px 5px rgba(6,18,34,.7));pointer-events:none}
+@media (min-width:900px){.hero-mono{height:76px;top:1.1rem;right:1.3rem}}
+.welcome-img{align-items:center;justify-content:flex-start;padding-left:14px}
+.welcome-img img{height:118px;width:auto;filter:drop-shadow(0 1px 6px rgba(0,0,0,.55))}
 @media print{.hero.photo,.photo-banner{display:none}}
 .quick{display:flex;gap:.5rem;flex-wrap:wrap;margin:.8rem 0}
 
@@ -318,7 +325,7 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.chip:focus-visible{o
 }
 .pdoc{font-family:Barlow,'Segoe UI',Arial,sans-serif;color:#111;font-size:10.5pt;line-height:1.35}
 .pdoc .pd-head{display:flex;align-items:center;gap:10px;border-bottom:3px solid #0b2545;padding-bottom:6px;margin-bottom:10px}
-.pdoc .pd-head img{width:34px;height:34px}
+.pdoc .pd-head img{height:30px;width:auto}
 .pdoc .pd-head .s{font-size:9pt;color:#555}
 .pdoc h1{font-family:'Barlow Condensed',sans-serif;color:#0b2545;font-size:20pt;margin:4px 0 8px}
 .pdoc h2{font-family:'Barlow Condensed',sans-serif;color:#0b2545;font-size:14pt;margin:14px 0 6px;border-bottom:1px solid #c9d3de;padding-bottom:2px;break-after:avoid}

@@ -36,7 +36,7 @@ const Exporter = {
       }
       return '';
     }).join('\n');
-    return `<div class="pdoc"><div class="pd-head"><img src="img/icon-192.png" alt=""><div><b>LE COMMANDANT CHARCOT</b> — LCC Staff<div class="s">${esc(doc.subtitle || '')}</div></div><div style="margin-left:auto" class="s">${fmtDateTime(nowISO())}</div></div>${B}<div class="pd-foot">Établi par ${esc(Store.author())} — LCC Staff v${APP_VERSION}</div></div>`;
+    return `<div class="pdoc"><div class="pd-head"><img src="img/logo/wordmark-bleu.png" alt="Le Commandant Charcot"><div><b>LCC Staff</b><div class="s">${esc(doc.subtitle || '')}</div></div><div style="margin-left:auto" class="s">${fmtDateTime(nowISO())}</div></div>${B}<div class="pd-foot">Établi par ${esc(Store.author())} — LCC Staff v${APP_VERSION}</div></div>`;
   },
   print(doc) {
     const root = $('#print-root');
@@ -70,6 +70,18 @@ const Exporter = {
     return out.join('\n');
   },
 
+  /* Logo (en-tête des documents Word), lu une fois depuis l'application (en cache hors ligne) */
+  async logo() {
+    if (this._logo !== undefined) return this._logo;
+    try {
+      const b = await (await fetch('img/logo/wordmark-bleu.jpg')).blob();
+      const src = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(b); });
+      const im = new Image(); im.src = src; await im.decode();
+      this._logo = { src, w: im.naturalWidth, h: im.naturalHeight };
+    } catch (e) { this._logo = null; }
+    return this._logo;
+  },
+
   /* ---------- Word .docx ---------- */
   async toDocx(doc) {
     const media = [];
@@ -89,7 +101,10 @@ const Exporter = {
       return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Image ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.jpeg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
     };
     const FULL = 6000000;
-    let body = para(run('LE COMMANDANT CHARCOT — LCC Staff', { b: true, color: '#0B2545', sz: 18 }) + run('   ' + (doc.subtitle || '') + ' — ' + fmtDateTime(nowISO()), { color: '#666666', sz: 18 }));
+    let body = '';
+    const logo = await this.logo();
+    if (logo) body += para(image(logo, 2700000));
+    body += para(run('LCC Staff', { b: true, color: '#0B2545', sz: 18 }) + run('   ' + (doc.subtitle || '') + ' — ' + fmtDateTime(nowISO()), { color: '#666666', sz: 18 }));
     doc.blocks.forEach(b => {
       switch (b.t) {
         case 'title': body += para(run(b.text), 'Title'); if (b.sub) body += para(run(b.sub, { color: '#555555' })); break;
