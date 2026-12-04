@@ -90,6 +90,9 @@ const App = {
     root.className = 'theme-' + t;
     const bg = (Settings.get('bg', {}) || {})[t];
     if (bg) root.style.setProperty('--bg', bg); else root.style.removeProperty('--bg');
+    // anciennes valeurs (avant 1.5.0) : Grande 1.1 / Très grande 1.2 → +50 %
+    const old = { 1.1: 1.65, 1.2: 1.8 }[Settings.get('fontScale', 1)];
+    if (old) Settings.set('fontScale', old);
     root.style.fontSize = (16 * Settings.get('fontScale', 1)) + 'px';
     const meta = $('meta[name=theme-color]');
     if (meta) meta.content = t === 'charcot' ? '#0b2545' : '#000000';

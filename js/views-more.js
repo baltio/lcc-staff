@@ -262,7 +262,7 @@ Views.settings = () => {
             ${['#e9f0f6', '#f5f1e8', '#e8f3ee', '#eef0f4', '#dfe9f5', '#0a111c', '#101820', '#1a1a1a'].map(c => `<button class="chip" data-bg="${c}" style="background:${c};width:36px;min-height:36px;padding:0" aria-label="${c}"></button>`).join('')}
             <button class="btn sm" id="st-bg-reset">Par défaut</button></div>
           <label class="f">Taille du texte</label>
-          <div class="chips" id="st-font">${[[0.9, 'Petite'], [1, 'Normale'], [1.1, 'Grande'], [1.2, 'Très grande']].map(([v, l]) => `<button class="chip ${Settings.get('fontScale', 1) == v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
+          <div class="chips" id="st-font">${[[0.9, 'Petite'], [1, 'Normale'], [1.65, 'Grande'], [1.8, 'Très grande']].map(([v, l]) => `<button class="chip ${Settings.get('fontScale', 1) == v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
         </div>
         <div class="card"><h2>Fiches</h2>
           <label class="f">Délai par défaut selon la priorité (jours)</label>

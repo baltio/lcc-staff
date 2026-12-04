@@ -1,6 +1,6 @@
 /* Service worker LCC Staff : fonctionnement hors ligne + notifications de rappel.
    Changer VERSION à chaque mise à jour de l'application. */
-const VERSION = 'lcc-staff-1.4.0';
+const VERSION = 'lcc-staff-1.5.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/db.js', 'js/store.js', 'js/merge.js', 'js/drive.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',

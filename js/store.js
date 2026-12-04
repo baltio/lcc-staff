@@ -1,7 +1,7 @@
 /* Modèle de données et opérations sur les fiches */
 'use strict';
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const DATA_FORMAT = 1;
 
 const TYPES = {
