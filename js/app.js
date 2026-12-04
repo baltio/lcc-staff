@@ -127,9 +127,9 @@ const App = {
     const em = Drive.enabled() && Settings.get('googleEmail');
     $('#side-sync').innerHTML = `${em ? `<div style="color:var(--side-text)">👤 ${esc(Settings.get('googleName') || em)}<br><span class="small">${esc(em)}</span></div>` : ''}<div>${esc(this.syncLabel())}</div>${last ? `<div>Dernière synchro : ${fmtDateTime(last)}</div>` : ''}<div style="margin-top:.4rem">v${APP_VERSION}</div>`;
     const b = $('#banner');
-    if (s === 'auth') b.innerHTML = Settings.get('driveAuthorized') ? `<span>🔑 Connexion Google à renouveler (Google la limite à une heure). Vos saisies restent sur l'appareil.</span><button class="btn sm primary" id="bn-login">Reconnecter</button>` : `<span>🔑 Connectez-vous à Google pour sauvegarder vos fiches dans votre Drive.</span><button class="btn sm primary" id="bn-login">Se connecter avec Google</button>`;
+    if (this.updateReady) b.innerHTML = `<span>✨ Nouvelle version de LCC Staff disponible.</span><button class="btn sm primary" id="bn-upd">Mettre à jour</button>`;
+    else if (s === 'auth') b.innerHTML = Settings.get('driveAuthorized') ? `<span>🔑 Connexion Google à renouveler (Google la limite à une heure). Vos saisies restent sur l'appareil.</span><button class="btn sm primary" id="bn-login">Reconnecter</button>` : `<span>🔑 Connectez-vous à Google pour sauvegarder vos fiches dans votre Drive.</span><button class="btn sm primary" id="bn-login">Se connecter avec Google</button>`;
     else if (s === 'error' && Sync.lastError) b.innerHTML = `<span>⚠ Synchronisation : ${esc(Sync.lastError.slice(0, 160))}</span><button class="btn sm" id="bn-retry">Réessayer</button>`;
-    else if (this.updateReady) b.innerHTML = `<span>✨ Nouvelle version de LCC Staff disponible.</span><button class="btn sm primary" id="bn-upd">Mettre à jour</button>`;
     else b.innerHTML = '';
     const l = $('#bn-login'); if (l) l.onclick = () => this.login();
     const r = $('#bn-retry'); if (r) r.onclick = () => Sync.run(true);
@@ -202,13 +202,30 @@ const App = {
       { label: 'Utiliser sans compte', onClick: () => { Settings.set('welcomed', true); } }] });
     $('#wl-g', body).onclick = async () => { Settings.set('welcomed', true); m.close(); await this.login(); };
   },
+  /* Recherche manuelle (Paramètres › À propos) */
+  async checkUpdate() {
+    if (this.updateReady) { this.updateReady.postMessage('skipWaiting'); return; }
+    if (!this.swReg || !navigator.onLine) { toast('Pas de connexion Internet : impossible de vérifier.', 'err'); return; }
+    toast('Recherche d\'une mise à jour…');
+    try { await this.swReg.update(); } catch (e) {}
+    const w = this.swReg.installing || this.swReg.waiting;
+    if (!w) { toast('LCC Staff est à jour (v' + APP_VERSION + ').', 'ok'); return; }
+    if (w.state === 'installed') { this.updateReady = w; this.renderSyncState(); }
+    toast('Nouvelle version trouvée : le bandeau « Mettre à jour » va apparaître.', 'ok', 5000);
+  },
   registerSW() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
     navigator.serviceWorker.register('sw.js').then(reg => {
       const watch = w => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) { this.updateReady = w; this.renderSyncState(); } });
       if (reg.waiting && navigator.serviceWorker.controller) { this.updateReady = reg.waiting; this.renderSyncState(); }
       reg.addEventListener('updatefound', () => watch(reg.installing));
+      this.swReg = reg;
       setInterval(() => reg.update().catch(() => {}), 3600000);
+      // téléphone : l'application reste souvent ouverte en arrière-plan → vérifier à chaque retour
+      let lastCheck = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); reg.update().catch(() => {}); }
+      });
     }).catch(e => console.warn('SW', e));
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && this.updateReady) { reloaded = true; location.reload(); } });

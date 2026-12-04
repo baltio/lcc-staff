@@ -279,6 +279,7 @@ Views.settings = () => {
           <p class="small muted mt" id="st-usage"></p>
         </div>
         <div class="card"><h2>À propos</h2><p class="small">LCC Staff v${APP_VERSION} — suivi technique du Second Capitaine, Le Commandant Charcot.<br>Plans et locaux issus de LCC Sentinel (625 locaux, ponts 00 à 10).</p>
+          <button class="btn sm" id="st-upd">⟳ Rechercher une mise à jour</button>
           <div class="btn-row"><button class="btn sm" id="st-demo">Créer des fiches d'exemple</button><button class="btn sm danger" id="st-reset">Effacer les données de cet appareil</button></div></div>
       </div>
     </div>`;
@@ -290,6 +291,7 @@ Views.settings = () => {
   $('#st-bg').oninput = e => setBg(e.target.value);
   $$('[data-bg]').forEach(b => b.onclick = () => { setBg(b.dataset.bg); $('#st-bg').value = b.dataset.bg; });
   $('#st-bg-reset').onclick = () => { setBg(null); Views.settings(); };
+  $('#st-upd').onclick = () => App.checkUpdate();
   $$('#st-font .chip').forEach(c => c.onclick = () => { Settings.set('fontScale', +c.dataset.v); App.applyTheme(); Views.settings(); });
   $$('[data-del]').forEach(i => i.onchange = () => { const m = Store.data.shared.main; m.delais = Object.assign({}, m.delais, { [i.dataset.del]: Math.max(0, +i.value || 0) }); m.updatedAt = nowISO(); Store.save(); });
   $('#st-autorap').onchange = e => Settings.set('autoRappel', e.target.checked);
