@@ -129,6 +129,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .badge.st-encours{background:#e6f4ea;color:#1e6b33;border-color:#b6dfc2}
 .badge.st-attente{background:#fff3dd;color:#7a4b00;border-color:#f0d29a}
 .badge.st-resolu{background:#ede7f6;color:#4a2b8a;border-color:#d1c4e9}
+.badge.st-piece{background:#e0f2f1;color:#00585a;border-color:#a7d8d4}
+.piece-card.on{border-left:5px solid #00897b}
 .badge.st-cloture{background:#eceff1;color:#455a64;border-color:#cfd8dc}
 .theme-nuit .badge[class*=st-],.theme-passerelle .badge[class*=st-]{background:var(--surface-2);color:var(--text);border-color:var(--line)}
 .chips{display:flex;flex-wrap:wrap;gap:.4rem}

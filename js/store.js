@@ -1,7 +1,7 @@
 /* Modèle de données et opérations sur les fiches */
 'use strict';
 
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.0';
 const DATA_FORMAT = 1;
 
 const TYPES = {
@@ -21,9 +21,12 @@ const STATUTS = {
   ouvert: { label: 'Ouvert' },
   encours: { label: 'En cours' },
   attente: { label: 'En attente' },
+  piece: { label: 'Attente pièce' },
   resolu: { label: 'Résolu – à vérifier' },
   cloture: { label: 'Clôturé' }
 };
+/* statuts proposés pour une fiche active (dans l'ordre) */
+const STATUT_STEPS = ['ouvert', 'encours', 'attente', 'piece', 'resolu'];
 const ROLES = [
   ['staff_captain', 'Second Capitaine'],
   ['first_officer', 'First Officer'],
@@ -158,6 +161,37 @@ const Store = {
     f.journal.push(this.journalEntry('statut', STATUTS[old].label + ' → ' + STATUTS[statut].label + (commentaire ? '\n' + commentaire : '')));
     this.save();
   },
+  /* ---------- Attente pièce : désignation, fournisseur, n° de commande, arrivée prévue ---------- */
+  pieceText(p) {
+    if (!p) return '';
+    return [p.designation, p.fournisseur ? 'fournisseur ' + p.fournisseur : '', p.commande ? 'cde ' + p.commande : '', p.eta ? 'arrivée prévue le ' + fmtDate(p.eta) : ''].filter(Boolean).join(' — ');
+  },
+  setPiece(id, piece) {
+    const f = this.fiche(id); if (!f) return;
+    const p = { designation: (piece.designation || '').trim(), fournisseur: (piece.fournisseur || '').trim(), commande: (piece.commande || '').trim(), eta: piece.eta || '', notes: (piece.notes || '').trim(), depuis: (f.piece && !f.piece.recue && f.piece.depuis) || todayISO(), recue: null };
+    const first = f.statut !== 'piece';
+    const old = f.statut;
+    f.piece = p;
+    f.statut = 'piece';
+    // rappel automatique le jour de l'arrivée prévue (remplace le précédent s'il n'a pas été vu)
+    f.rappels = (f.rappels || []).filter(r => !(r.piece && !r.fait));
+    if (p.eta) { const d = parseDate(p.eta); d.setHours(9, 0, 0, 0); f.rappels.push({ id: uid('r'), date: d.toISOString(), fait: false, label: 'Arrivée prévue de la pièce' + (p.designation ? ' : ' + p.designation : ''), piece: true }); }
+    f.updatedAt = nowISO();
+    f.journal.push(this.journalEntry('statut', (first ? STATUTS[old].label + ' → Attente pièce\n' : 'Commande de pièce mise à jour\n') + this.pieceText(p) + (p.notes ? '\n' + p.notes : '')));
+    this.save();
+  },
+  pieceRecue(id, commentaire = '') {
+    const f = this.fiche(id); if (!f || !f.piece) return;
+    f.piece = Object.assign({}, f.piece, { recue: todayISO() });
+    (f.rappels || []).forEach(r => { if (r.piece) r.fait = true; });
+    const old = f.statut;
+    if (f.statut === 'piece') f.statut = 'encours';
+    f.updatedAt = nowISO();
+    f.journal.push(this.journalEntry('statut', 'Pièce reçue' + (f.piece.designation ? ' : ' + f.piece.designation : '') + (old !== f.statut ? '\n' + STATUTS[old].label + ' → ' + STATUTS[f.statut].label : '') + (commentaire ? '\n' + commentaire : '')));
+    this.save();
+  },
+  isPieceLate(f) { return this.isActive(f) && f.statut === 'piece' && !!f.piece && !!f.piece.eta && f.piece.eta < todayISO(); },
+
   addComment(id, texte, photoBlobId = null) {
     const f = this.fiche(id); if (!f) return;
     f.journal.push(this.journalEntry('commentaire', texte, photoBlobId ? { photo: photoBlobId } : {}));

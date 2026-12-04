@@ -16,6 +16,7 @@ const Reports = {
       ['Responsable', Store.contactLabel(f.responsable)],
       ['Interlocuteurs', (f.interlocuteurs || []).map(id => Store.contactLabel(id)).join(', ') || '—'],
       ['Localisation', lieuText(f.lieu) || '—'],
+      ...(f.piece && (f.statut === 'piece' || f.piece.recue) ? [['Pièce' + (f.piece.recue ? ' (reçue le ' + fmtDate(f.piece.recue) + ')' : ' attendue'), Store.pieceText(f.piece) + (Store.isPieceLate(f) ? ' — EN RETARD' : '') + (f.piece.notes ? ' — ' + f.piece.notes : '')]] : []),
       ['Créée le', fmtDateTime(f.createdAt) + ' par ' + (f.createdBy || '')],
       ...(f.recurrence ? [['Récurrence', 'Tous les ' + f.recurrence.every + ' ' + ({ j: 'jour(s)', s: 'semaine(s)', m: 'mois', a: 'an(s)' })[f.recurrence.unit]]] : [])
     ];
@@ -60,6 +61,13 @@ const Reports = {
     const d = Store.daysLeft(f);
     return [f.num, 'P' + f.priorite, f.titre, f.lieu ? (f.lieu.zoneName || '') + ' ' + DECK_LABEL(f.lieu.deck) : '—', Store.contactShort(f.responsable), fmtDate(f.echeance) + (Store.isLate(f) ? ` (retard ${-d} j)` : ''), STATUTS[f.statut].label];
   },
+  /* Tableau des pièces attendues (rapports, relève, export de liste) */
+  pieceHead: ['N°', 'Fiche', 'Pièce', 'Fournisseur', 'N° cde', 'Arrivée prévue'],
+  pieceRows(list) {
+    return list.filter(f => f.statut === 'piece' && f.piece)
+      .sort((a, b) => ((a.piece.eta || '9').localeCompare(b.piece.eta || '9')))
+      .map(f => [f.num, f.titre, f.piece.designation || '', f.piece.fournisseur || '', f.piece.commande || '', f.piece.eta ? fmtDate(f.piece.eta) + (Store.isPieceLate(f) ? ' (RETARD ' + -daysBetween(todayISO(), f.piece.eta) + ' j)' : '') : '—']);
+  },
   sortActive(list) {
     return list.sort((a, b) => (Store.isLate(b) - Store.isLate(a)) || (a.priorite - b.priorite) || (a.echeance || '9').localeCompare(b.echeance || '9'));
   },
@@ -94,6 +102,8 @@ const Reports = {
     if (cr.length) B.push({ t: 'table', head, rows: cr.map(f => this.ficheRow(f)) }); else B.push({ t: 'p', text: 'Aucune.' });
     B.push({ t: 'h', text: 'Clôturées' });
     if (cl.length) B.push({ t: 'table', head: ['N°', 'Titre', 'Clôturée le', 'Actions réalisées'], rows: cl.map(f => [f.num, f.titre, fmtDate(toISODate(new Date(f.cloture.date))), f.cloture.actions || '']) }); else B.push({ t: 'p', text: 'Aucune.' });
+    const pr = this.pieceRows(act);
+    if (pr.length) { B.push({ t: 'h', text: 'Pièces attendues (' + pr.length + ')' }); B.push({ t: 'table', head: this.pieceHead, rows: pr }); }
     const nx = filt(W.dueNext);
     if (nx.length) { B.push({ t: 'h', text: 'Échéances de la semaine prochaine' }); B.push({ t: 'table', head, rows: nx.map(f => this.ficheRow(f)) }); }
     if (!responsable) {
@@ -134,6 +144,8 @@ const Reports = {
         if (last.length) B.push({ t: 'list', items: last.map(j => fmtDateTime(j.date) + ' — ' + j.texte.replace(/\n/g, ' ')) });
       });
     });
+    const pr = this.pieceRows(act);
+    if (pr.length) { B.push({ t: 'h', text: 'Pièces attendues' }); B.push({ t: 'table', head: this.pieceHead, rows: pr }); }
     const rec = act.filter(f => f.recurrence);
     if (rec.length) { B.push({ t: 'h', text: 'Contrôles récurrents en cours' }); B.push({ t: 'table', head: ['N°', 'Titre', 'Fréquence', 'Prochaine échéance'], rows: rec.map(f => [f.num, f.titre, f.recurrence.every + ' ' + ({ j: 'j', s: 'sem.', m: 'mois', a: 'an' })[f.recurrence.unit], fmtDate(f.echeance)]) }); }
     if (closed.length) { B.push({ t: 'h', text: 'Clôturées pendant la période' }); B.push({ t: 'table', head: ['N°', 'Titre', 'Clôturée le', 'Actions'], rows: closed.map(f => [f.num, f.titre, fmtDate(toISODate(new Date(f.cloture.date))), f.cloture.actions || '']) }); }
@@ -141,6 +153,7 @@ const Reports = {
   },
 
   listDoc(fiches, title) {
+    if (fiches.length && fiches.every(f => f.statut === 'piece' && f.piece)) return { title, subtitle: 'Pièces attendues', filename: title, blocks: [{ t: 'title', text: title, sub: fiches.length + ' pièce(s) attendue(s)' }, { t: 'table', head: this.pieceHead, rows: this.pieceRows(fiches) }] };
     return { title, subtitle: 'Liste de fiches', filename: title, blocks: [{ t: 'title', text: title, sub: fiches.length + ' fiche(s)' }, { t: 'table', head: ['N°', 'P', 'Titre', 'Lieu', 'Responsable', 'Échéance', 'Statut'], rows: fiches.map(f => this.ficheRow(f)) }] };
   }
 };

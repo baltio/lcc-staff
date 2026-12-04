@@ -23,7 +23,7 @@ function ficheCard(f, sel) {
     <div class="grow">
       <div class="t">${esc(f.titre || '(sans titre)')}</div>
       <div class="meta"><span>${esc(f.num)}</span><span>${TYPES[f.type]?.ico || ''} ${esc(TYPES[f.type]?.label || '')}</span>${f.lieu ? `<span>📍 ${esc(f.lieu.zoneName || '')} · ${DECK_LABEL(f.lieu.deck)}</span>` : ''}<span>👤 ${esc(Store.contactShort(f.responsable))}</span></div>
-      <div class="badges">${prioBadge(f.priorite)} ${statutBadge(f.statut)} ${dueBadge(f)} ${f.recurrence ? '<span class="badge" title="Récurrente">↻</span>' : ''}${(f.docs || []).length ? `<span class="badge">📎 ${f.docs.length}</span>` : ''}${(f.photos || []).filter(p => !p.deleted).length > 1 ? `<span class="badge">📷 ${f.photos.filter(p => !p.deleted).length}</span>` : ''}</div>
+      <div class="badges">${prioBadge(f.priorite)} ${statutBadge(f.statut)} ${pieceBadge(f)} ${dueBadge(f)} ${f.recurrence ? '<span class="badge" title="Récurrente">↻</span>' : ''}${(f.docs || []).length ? `<span class="badge">📎 ${f.docs.length}</span>` : ''}${(f.photos || []).filter(p => !p.deleted).length > 1 ? `<span class="badge">📷 ${f.photos.filter(p => !p.deleted).length}</span>` : ''}</div>
     </div></a>`;
 }
 function emptyState(msg, action) { return `<div class="empty"><div style="font-size:2.4rem">🧭</div><p>${msg}</p>${action || ''}</div>`; }
@@ -41,6 +41,7 @@ Views.home = () => {
   const due = Reminders.due();
   const prio = Reports.sortActive(act.filter(f => f.statut !== 'resolu')).slice(0, 8);
   const toVerify = act.filter(f => f.statut === 'resolu');
+  const pieces = act.filter(f => f.statut === 'piece').sort((a, b) => (Store.isPieceLate(b) - Store.isPieceLate(a)) || ((a.piece && a.piece.eta) || '9').localeCompare((b.piece && b.piece.eta) || '9'));
   const h = new Date().getHours();
   const hello = h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
   const name = Settings.get('userName');
@@ -82,6 +83,7 @@ Views.home = () => {
         ${prio.length ? `<div class="flist">${prio.map(f => ficheCard(f)).join('')}</div>` : emptyState('Aucune fiche active. Bonne ronde !', '<a class="btn primary" href="#/nouvelle">＋ Nouvelle fiche</a>')}
         ${act.length > prio.length ? `<p><a href="#/fiches">Voir les ${act.length} fiches actives →</a></p>` : ''}
         ${toVerify.length ? `<h3>Résolues à vérifier (${toVerify.length})</h3><div class="flist">${toVerify.slice(0, 5).map(f => ficheCard(f)).join('')}</div>` : ''}
+        ${pieces.length ? `<h3>📦 Pièces attendues (${pieces.length})</h3><ul class="linklist">${pieces.slice(0, 8).map(f => `<li><a class="grow" style="text-decoration:none;color:inherit" href="#/fiche/${f.id}"><b>${esc(f.num)}</b> ${esc((f.piece && f.piece.designation) || f.titre)}<br><span class="muted small">${esc(f.titre)}${f.piece && f.piece.fournisseur ? ' · ' + esc(f.piece.fournisseur) : ''}${f.piece && f.piece.commande ? ' · cde ' + esc(f.piece.commande) : ''}</span></a>${Store.isPieceLate(f) ? `<span class="badge late nowrap">retard ${-daysBetween(todayISO(), f.piece.eta)} j</span>` : f.piece && f.piece.eta ? `<span class="badge st-piece nowrap">${fmtDate(f.piece.eta, { day: '2-digit', month: 'short' })}</span>` : '<span class="muted small">date ?</span>'}</li>`).join('')}</ul>${pieces.length > 8 ? `<p><a href="#/fiches?vue=pieces">Toutes les pièces attendues →</a></p>` : ''}` : ''}
       </div>
       <div>
         <div class="card"><h2>Par responsable</h2>
@@ -117,7 +119,7 @@ Views.fiches = (params, selId) => {
           <input type="search" id="fq" placeholder="Rechercher (titre, n°, lieu, texte…)" value="${esc(F.q)}">
         </div>
         <div class="chips" id="fvue" style="margin-bottom:.6rem">
-          ${[['actives', 'Actives'], ['retard', 'En retard'], ['semaine', '≤ 7 j'], ['averifier', 'À vérifier'], ['recurrentes', '↻ Récurrentes'], ['cloturees', 'Clôturées'], ['toutes', 'Toutes']].map(([k, l]) => `<button class="chip ${F.vue === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}
+          ${[['actives', 'Actives'], ['retard', 'En retard'], ['semaine', '≤ 7 j'], ['averifier', 'À vérifier'], ['pieces', '📦 Attente pièce'], ['recurrentes', '↻ Récurrentes'], ['cloturees', 'Clôturées'], ['toutes', 'Toutes']].map(([k, l]) => `<button class="chip ${F.vue === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}
         </div>
         <div class="filters">
           <select id="fprio"><option value="">Toutes priorités</option>${[1, 2, 3, 4].map(p => `<option value="${p}" ${F.prio == p ? 'selected' : ''}>P${p} ${PRIOS[p].label}</option>`).join('')}</select>
@@ -139,6 +141,7 @@ Views.fiches = (params, selId) => {
         case 'retard': if (!Store.isLate(f)) return false; break;
         case 'semaine': if (!Store.isSoon(f) && !Store.isLate(f)) return false; break;
         case 'averifier': if (f.statut !== 'resolu') return false; break;
+        case 'pieces': if (f.statut !== 'piece' || !Store.isActive(f)) return false; break;
         case 'recurrentes': if (!f.recurrence || !Store.isActive(f)) return false; break;
         case 'cloturees': if (f.statut !== 'cloture') return false; break;
       }

@@ -349,6 +349,8 @@ const Demo = {
     mk({ type: 'amelioration', titre: 'Ajouter un éclairage de secours au local', description: 'Local sombre en cas de black-out, proposition d\'ajouter un BAES.', priorite: 3, echeance: addDays(todayISO(), 25), responsable: 'electrician', lieu: z('paint store') });
     mk({ type: 'controle', titre: 'Contrôle mensuel des trousses de secours', description: 'Vérifier les dates de péremption et le contenu.', priorite: 3, echeance: addDays(todayISO(), 5), responsable: 'safety_officer', recurrence: { every: 1, unit: 'm' }, lieu: z('hospital') });
     mk({ type: 'modification', titre: 'Déplacer la signalétique d\'évacuation', description: 'Panneau masqué par le nouveau mobilier.', priorite: 4, echeance: addDays(todayISO(), 60), responsable: 'bosun', lieu: z('theatre') || z('lounge') });
+    const pc = mk({ type: 'defaut', titre: 'Hotte de la cuisine équipage : moteur bruyant', description: 'Roulement du moteur d\'extraction en fin de vie, vibrations.', priorite: 3, echeance: addDays(todayISO(), 20), responsable: 'electrician', lieu: z('galley') });
+    Store.setPiece(pc.id, { designation: 'Moteur d\'extraction 0,75 kW + roulements', fournisseur: 'Ship supplier Reykjavik', commande: 'REQ-2026-0412', eta: addDays(todayISO(), 6), notes: 'Livraison prévue à l\'escale.' });
     Store.save();
   }
 };

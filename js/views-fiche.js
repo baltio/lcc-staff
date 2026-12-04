@@ -71,8 +71,8 @@ FicheView.detail = async (id, container) => {
     <div class="card">
       <div class="muted small">${esc(f.num)} · ${TYPES[f.type]?.ico || ''} ${esc(TYPES[f.type]?.label || '')}${f.deleted ? ' · <b style="color:var(--danger)">À LA CORBEILLE</b>' : ''}</div>
       <div class="fhead"><h1>${esc(f.titre || '(sans titre)')}</h1></div>
-      <div class="badges row" style="margin:.4rem 0 .8rem">${prioBadge(f.priorite)} ${statutBadge(f.statut)} ${dueBadge(f)} ${f.recurrence ? '<span class="badge">↻ Récurrente</span>' : ''}</div>
-      ${active ? `<div class="status-steps">${['ouvert', 'encours', 'attente', 'resolu'].map(s => `<button class="chip ${f.statut === s ? 'on' : ''}" data-st="${s}">${STATUTS[s].label}</button>`).join('')}</div>` : ''}
+      <div class="badges row" style="margin:.4rem 0 .8rem">${prioBadge(f.priorite)} ${statutBadge(f.statut)} ${pieceBadge(f)} ${dueBadge(f)} ${f.recurrence ? '<span class="badge">↻ Récurrente</span>' : ''}</div>
+      ${active ? `<div class="status-steps">${STATUT_STEPS.map(s => `<button class="chip ${f.statut === s ? 'on' : ''}" data-st="${s}">${s === 'piece' ? '📦 ' : ''}${STATUTS[s].label}</button>`).join('')}</div>` : ''}
       <div class="btn-row mt">
         ${active ? '<button class="btn ok" id="d-close">✔ Clôturer</button>' : (f.deleted ? '' : '<button class="btn" id="d-reopen">↺ Réouvrir</button>')}
         <button class="btn" id="d-comment">💬 Suivi / commentaire</button>
@@ -89,6 +89,7 @@ FicheView.detail = async (id, container) => {
         ${f.cloture ? `<div class="card" style="border-left:5px solid var(--ok)"><h2>Rapport de clôture</h2><dl class="kv"><dt>Le</dt><dd>${fmtDateTime(f.cloture.date)}</dd><dt>Par</dt><dd>${esc(f.cloture.par)}</dd>${f.cloture.realisePar ? `<dt>Réalisé par</dt><dd>${esc(f.cloture.realisePar)}</dd>` : ''}<dt>Résultat</dt><dd>${esc(f.cloture.resultat || '—')}</dd></dl><h3>Actions réalisées</h3><p class="prewrap">${esc(f.cloture.actions || '—')}</p>${f.cloture.suivi ? `<h3>Suivi à prévoir</h3><p class="prewrap">${esc(f.cloture.suivi)}</p>` : ''}${f.cloture.photo ? `<img data-blob="${f.cloture.photo}" style="max-width:100%;border-radius:10px" alt="Après intervention">` : ''}</div>` : ''}
       </div>
       <div>
+        ${f.piece ? pieceCardHTML(f) : ''}
         <div class="card"><h2>Informations</h2><dl class="kv">
           <dt>Échéance</dt><dd>${fmtDate(f.echeance)}</dd>
           <dt>Responsable</dt><dd>${esc(Store.contactLabel(f.responsable))}${Store.contact(f.responsable)?.email ? ` <a href="mailto:${esc(Store.contact(f.responsable).email)}">✉</a>` : ''}${Store.contact(f.responsable)?.tel ? ` <a href="tel:${esc(Store.contact(f.responsable).tel)}">☎</a>` : ''}</dd>
@@ -114,8 +115,15 @@ FicheView.detail = async (id, container) => {
   $$('[data-st]', C).forEach(b => b.onclick = async () => {
     const st = b.dataset.st;
     if (st === f.statut) return;
+    if (st === 'piece') { FicheView.pieceDialog(id, rerender); return; }
     Store.setStatut(id, st); rerender();
   });
+  const pEdit = $('#d-piece-edit', C); if (pEdit) pEdit.onclick = () => FicheView.pieceDialog(id, rerender);
+  const pOk = $('#d-piece-ok', C); if (pOk) pOk.onclick = async () => {
+    const m = await promptBox('Pièce reçue — commentaire (facultatif)', '', { multiline: true });
+    if (m == null) return;
+    Store.pieceRecue(id, m.trim()); toast('Pièce reçue : fiche repassée « En cours »', 'ok'); rerender();
+  };
   const close = $('#d-close', C); if (close) close.onclick = () => FicheView.closeDialog(id, rerender);
   const reo = $('#d-reopen', C); if (reo) reo.onclick = async () => { const m = await promptBox('Motif de réouverture', '', { multiline: true }); if (m != null) { Store.reopen(id, m); rerender(); } };
   $('#d-comment', C).onclick = () => FicheView.commentDialog(id, rerender);
@@ -262,7 +270,7 @@ FicheView.commentDialog = (id, done) => {
     <label class="f">Suivi</label><textarea id="cm-t" placeholder="Pièce commandée, relance faite, intervention prévue…"></textarea>
     <div class="row mt"><button type="button" class="btn sm" id="cm-ph">📷 Joindre une photo</button><span id="cm-phs" class="muted small"></span></div>
     <label class="f">Changer le statut</label>
-    <select id="cm-s"><option value="">(inchangé — ${STATUTS[f.statut].label})</option>${['ouvert', 'encours', 'attente', 'resolu'].filter(s => s !== f.statut).map(s => `<option value="${s}">${STATUTS[s].label}</option>`).join('')}</select>
+    <select id="cm-s"><option value="">(inchangé — ${STATUTS[f.statut].label})</option>${STATUT_STEPS.filter(s => s !== f.statut).map(s => `<option value="${s}">${STATUTS[s].label}</option>`).join('')}</select>
     <label class="f">Reporter l'échéance</label><input type="date" id="cm-d" value="${f.echeance || ''}">
   </div>`);
   attachMic($('#cm-t', body));
@@ -272,10 +280,53 @@ FicheView.commentDialog = (id, done) => {
     if (!t && !s && !photo && d === f.echeance) return false;
     if (t || photo) f.journal.push(Store.journalEntry('commentaire', t || '(photo)', photo ? { photo } : {}));
     if (d && d !== f.echeance) { f.journal.push(Store.journalEntry('modif', 'Échéance reportée : ' + fmtDate(f.echeance) + ' → ' + fmtDate(d))); f.echeance = d; }
-    if (s) { f.journal.push(Store.journalEntry('statut', STATUTS[f.statut].label + ' → ' + STATUTS[s].label)); f.statut = s; }
+    if (s && s !== 'piece') { f.journal.push(Store.journalEntry('statut', STATUTS[f.statut].label + ' → ' + STATUTS[s].label)); f.statut = s; }
     f.updatedAt = nowISO();
-    Store.save(); done && done();
+    Store.save();
+    if (s === 'piece') setTimeout(() => FicheView.pieceDialog(id, done), 50); else done && done();
   } }] });
+};
+
+/* ---------- Attente pièce ---------- */
+function pieceBadge(f) {
+  if (f.statut !== 'piece' || !f.piece) return '';
+  if (Store.isPieceLate(f)) return `<span class="badge late" title="Arrivée prévue le ${fmtDate(f.piece.eta)}">📦 Pièce en retard</span>`;
+  return f.piece.eta ? `<span class="badge st-piece" title="Arrivée prévue de la pièce">📦 ${fmtDate(f.piece.eta, { day: '2-digit', month: 'short' })}</span>` : '';
+}
+function pieceCardHTML(f) {
+  const p = f.piece, waiting = f.statut === 'piece' && !p.recue;
+  const late = Store.isPieceLate(f);
+  return `<div class="card piece-card ${waiting ? 'on' : ''}"><h2>📦 ${waiting ? 'Pièce attendue' : 'Pièce'}</h2><dl class="kv">
+    ${p.designation ? `<dt>Pièce</dt><dd><b>${esc(p.designation)}</b></dd>` : ''}
+    ${p.fournisseur ? `<dt>Fournisseur</dt><dd>${esc(p.fournisseur)}</dd>` : ''}
+    ${p.commande ? `<dt>N° de commande</dt><dd>${esc(p.commande)}</dd>` : ''}
+    <dt>Arrivée prévue</dt><dd>${p.eta ? fmtDate(p.eta) + (late ? ` <span class="badge late">retard ${-daysBetween(todayISO(), p.eta)} j</span>` : '') : '<span class="muted">non précisée</span>'}</dd>
+    ${p.depuis ? `<dt>En attente depuis</dt><dd>${fmtDate(p.depuis)}</dd>` : ''}
+    ${p.recue ? `<dt>Reçue le</dt><dd>✓ ${fmtDate(p.recue)}</dd>` : ''}
+    ${p.notes ? `<dt>Notes</dt><dd class="prewrap">${esc(p.notes)}</dd>` : ''}
+  </dl>${waiting ? '<div class="btn-row"><button class="btn sm ok" id="d-piece-ok">✔ Pièce reçue</button><button class="btn sm" id="d-piece-edit">✎ Modifier la commande</button></div>' : ''}</div>`;
+}
+FicheView.pieceDialog = (id, done) => {
+  const f = Store.fiche(id); if (!f) return;
+  const p = (f.statut === 'piece' && f.piece) || {};
+  const known = [...new Set(Store.fiches({}).concat(Store.fiches({ deleted: true })).map(x => x.piece && x.piece.fournisseur).filter(Boolean))].sort();
+  const body = el(`<div>
+    <label class="f">Pièce / désignation *</label><input type="text" id="pc-d" value="${esc(p.designation || '')}" placeholder="ex : ferme-porte DORMA TS93, joint de hublot…">
+    <div class="grid grid-2">
+      <div><label class="f">Fournisseur</label><input type="text" id="pc-f" list="pc-fl" value="${esc(p.fournisseur || '')}" placeholder="Fournisseur / magasin"><datalist id="pc-fl">${known.map(k => `<option value="${esc(k)}">`).join('')}</datalist></div>
+      <div><label class="f">N° de commande</label><input type="text" id="pc-c" value="${esc(p.commande || '')}" placeholder="N° de commande / réquisition"></div>
+    </div>
+    <label class="f">Date d'arrivée prévue</label><input type="date" id="pc-e" value="${esc(p.eta || '')}">
+    <p class="small muted" style="margin:.3rem 0 0">Un rappel est créé automatiquement ce jour-là.</p>
+    <label class="f">Notes</label><textarea id="pc-n" placeholder="Livraison à l'escale de…, relance faite le…">${esc(p.notes || '')}</textarea>
+  </div>`);
+  attachMic($('#pc-d', body)); attachMic($('#pc-n', body));
+  openModal({ title: '📦 Attente pièce — ' + f.num, body, actions: [{ label: 'Annuler' }, { label: 'Enregistrer', cls: 'primary', onClick: () => {
+    const v = { designation: $('#pc-d', body).value, fournisseur: $('#pc-f', body).value, commande: $('#pc-c', body).value, eta: $('#pc-e', body).value, notes: $('#pc-n', body).value };
+    if (!v.designation.trim()) { toast('Indiquez la pièce attendue.', 'err'); $('#pc-d', body).focus(); return false; }
+    Store.setPiece(id, v); done && done();
+  } }] });
+  setTimeout(() => $('#pc-d', body).focus(), 100);
 };
 
 /* ---------- Création / modification ---------- */
