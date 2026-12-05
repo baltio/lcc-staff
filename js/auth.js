@@ -246,17 +246,25 @@ const Lock = {
     root.innerHTML = `${this.head()}<div class="lock-body"><div class="lock-card">
       <h2>Link this device</h2>
       <p>Open the <b>invitation link</b> sent by a manager (WhatsApp, e-mail or QR code) on this device. It looks like:<br><span class="small mono">https://baltio.github.io/lcc-staff/#/join?r=…&amp;t=…</span></p>
+      <button class="btn primary lg-btn" id="jn-scan">📷 Scan the QR code</button>
       <label class="f" for="jn-l">Or paste the link here</label>
       <input type="text" id="jn-l" placeholder="https://…#/join?r=…&t=…">
       <div class="btn-row mt"><button class="btn primary" id="jn-go">Link this device</button>${Install.btn()}</div>
       <hr>
       <p class="small">Just looking? <button class="btn sm" id="jn-demo">Try the demo</button> <span class="muted">(example data, stays on this device)</span></p>
     </div></div>`;
-    $('#jn-go').onclick = () => {
-      const v = $('#jn-l').value.trim();
-      const m = /#\/join\?(.*)$/.exec(v);
-      if (!m) { toast('This is not an invitation link.', 'err'); return; }
+    const useLink = v => {
+      const m = /#\/join\?(.*)$/.exec((v || '').trim());
+      if (!m) { toast('This is not an invitation link.', 'err'); return false; }
       location.hash = '#/join?' + m[1];
+      return true;
+    };
+    $('#jn-go').onclick = () => useLink($('#jn-l').value);
+    $('#jn-scan').onclick = async () => {
+      const t = await Scan.open('Scan the invitation QR code');
+      if (t == null) return;
+      if (!/#\/join\?/.test(t)) { toast(/^https?:/.test(t) ? 'This QR code opens the app but is not an invitation link: ask a manager for the invitation QR code.' : 'This QR code is not an invitation link.', 'err', 7000); return; }
+      $('#jn-l').value = t; useLink(t);
     };
     $('#jn-demo').onclick = async () => { await Demo.create(); this.render(); };
   }
