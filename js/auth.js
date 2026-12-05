@@ -10,7 +10,7 @@ function avatarHTML(u, cls = '') {
   if (!u) return `<span class="avatar ${cls}">👤</span>`;
   const p = profileOf(u);
   if (u.photo) return `<span class="avatar ${cls} pf-${p}"><img src="${esc(u.photo)}" alt=""></span>`;
-  return `<span class="avatar ${cls} pf-${p}">${esc(u.icon || funcIcon(u.func))}</span>`;
+  return `<span class="avatar ${cls} pf-${p}">${u.icon ? userIconHTML(u.icon) : funcIcon(u.func)}</span>`;
 }
 
 const Auth = {

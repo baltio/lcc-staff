@@ -1,11 +1,12 @@
 /* LCC Maintenance service worker: offline use + notifications. Change VERSION for each release. */
-const VERSION = 'lcc-maint-2.3.0';
+const VERSION = 'lcc-maint-2.4.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/util.js', 'js/db.js', 'js/i18n.js', 'js/store.js', 'js/merge.js', 'js/relay.js', 'js/auth.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',
+  'js/util.js', 'js/icons.js', 'js/db.js', 'js/i18n.js', 'js/store.js', 'js/merge.js', 'js/relay.js', 'js/auth.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',
   'js/exporter.js', 'js/reports.js', 'js/views.js', 'js/views-job.js', 'js/views-admin.js', 'js/app.js',
   'img/icon-192.png', 'img/icon-512.png', 'img/icon-96.png', 'img/icon-maskable-512.png',
   'img/illus/banquise.webp', 'img/illus/aurore.webp', 'img/illus/passerelle.webp',
+  'img/illus/tempete.webp', 'img/illus/fleurs-glace.webp', 'img/illus/passerelle-nuit.webp', 'img/illus/glacier.webp', 'img/illus/blizzard.webp',
   'img/logo/wordmark-blanc.png', 'img/logo/wordmark-bleu.png', 'img/logo/wordmark-bleu.jpg', 'img/logo/embleme-blanc.png', 'img/logo/monogramme-blanc.png', 'img/logo/tampon-blanc.png',
   'fonts/Barlow-400-latin.woff2', 'fonts/Barlow-600-latin.woff2', 'fonts/BarlowCondensed-600-latin.woff2', 'fonts/BarlowCondensed-700-latin.woff2'
 ];

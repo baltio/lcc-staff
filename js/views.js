@@ -28,12 +28,15 @@ function jobCard(j, sel) {
     ${ph ? `<img class="thumb" data-blob="${ph}" alt="">` : ''}
     <div class="grow">
       <div class="t">${j.title ? ut(j.title) : '(no title)'}</div>
-      <div class="meta"><span>${esc(j.num)}</span><span>${j.trade ? funcIcon(j.trade) + ' ' : '👤 '}${esc(inChargeText(j))}</span>${j.loc ? `<span>📍 ${esc(j.loc.zoneName || '')}${j.loc.deck ? ' · ' + DECK_LABEL(j.loc.deck) : ''}</span>` : ''}</div>
+      <div class="meta"><span>${esc(j.num)}</span><span>${j.trade ? funcIcon(j.trade) + ' ' : ico('user') + ' '}${esc(inChargeText(j))}</span>${j.loc ? `<span>${ico('pin')} ${esc(j.loc.zoneName || '')}${j.loc.deck ? ' · ' + DECK_LABEL(j.loc.deck) : ''}</span>` : ''}</div>
       <div class="badges">${prioBadge(j)}${j.pax && j.pax.lang ? ` <span class="badge">🗣 ${esc(j.pax.lang)}</span>` : ''} ${statusBadge(j.status)} ${dueBadge(j)} ${v ? '<span class="badge verify">✔ To check</span>' : ''}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${Store.isHoldLate(j) ? '<span class="badge late">Part late</span>' : ''}</div>
     </div></a>`;
 }
-function emptyState(msg, action) { return `<div class="empty"><div style="font-size:2.4rem">🧭</div><p>${msg}</p>${action || ''}</div>`; }
+function emptyState(msg, action) { return `<div class="empty"><div class="empty-ico">${ico('compass')}</div><p>${msg}</p>${action || ''}</div>`; }
 function listHTML(L, empty = 'Nothing here.') { return L.length ? `<div class="flist">${L.map(j => jobCard(j)).join('')}</div>` : `<p class="muted">${empty}</p>`; }
+/* photo banner at the top of a page */
+function bannerHTML(img, title) { return `<div class="photo-banner pb" style="background-image:url(img/illus/${img}.webp)"><h1>${title}</h1></div>`; }
+
 function heroHTML(sub) {
   const u = Auth.user;
   const h = new Date().getHours();

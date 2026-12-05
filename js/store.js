@@ -1,39 +1,39 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
 /* Profiles: what each user can see and do */
 const PROFILES = {
-  manager: { label: 'Manager', ico: '★' },
-  service: { label: 'Service', ico: '🛎' },
-  technician: { label: 'Technician', ico: '🛠' }
+  manager: { label: 'Manager', ico: '★', svg: 'star' },
+  service: { label: 'Service', ico: '🛎', svg: 'bell' },
+  technician: { label: 'Technician', ico: '🛠', svg: 'wrench' }
 };
 /* Functions on board → profile + default icon */
 const FUNCTIONS = {
-  staff_captain: { label: 'Staff Captain', profile: 'manager', ico: '⚓' },
-  chief_engineer: { label: 'Chief Engineer', profile: 'manager', ico: '⚙️' },
-  hotel_manager: { label: 'Hotel Manager', profile: 'manager', ico: '🏨' },
-  chief_elec: { label: 'Chief Electrician', profile: 'manager', ico: '⚡' },
-  hotel_engineer: { label: 'Hotel Engineer', profile: 'manager', ico: '🔧' },
-  admin: { label: 'Admin', profile: 'manager', ico: '🔑' },
-  reception: { label: 'Reception', profile: 'service', ico: '🛎️' },
-  housekeeping: { label: 'Housekeeping', profile: 'service', ico: '🛏️' },
-  restaurant: { label: 'Restaurant Manager', profile: 'service', ico: '🍽️' },
-  spa: { label: 'SPA', profile: 'service', ico: '💆' },
-  bar: { label: 'Bar', profile: 'service', ico: '🍸' },
-  cook: { label: 'Galley (Cook)', profile: 'service', ico: '👨‍🍳' },
-  carpenter: { label: 'Carpenter', profile: 'technician', ico: '🔨' },
-  electrician: { label: 'Electrician', profile: 'technician', ico: '💡' },
-  plumber: { label: 'Plumber', profile: 'technician', ico: '🚰' },
-  electronician: { label: 'Electronician', profile: 'technician', ico: '📡' },
-  reefer: { label: 'Reeferman', profile: 'technician', ico: '❄️' },
-  it: { label: 'IT (Computer officer)', profile: 'technician', ico: '💻' },
-  bosun: { label: 'Bosco', profile: 'technician', ico: '⛓️' },
-  safety: { label: 'Safety Officer', profile: 'technician', ico: '🦺' },
-  osseo: { label: 'OSSEO (Security & Environment Officer)', profile: 'technician', ico: '🛡️' }
+  staff_captain: { label: 'Staff Captain', profile: 'manager', ico: '⚓', svg: 'helm' },
+  chief_engineer: { label: 'Chief Engineer', profile: 'manager', ico: '⚙️', svg: 'propeller' },
+  hotel_manager: { label: 'Hotel Manager', profile: 'manager', ico: '🏨', svg: 'keys' },
+  chief_elec: { label: 'Chief Electrician', profile: 'manager', ico: '⚡', svg: 'bolt' },
+  hotel_engineer: { label: 'Hotel Engineer', profile: 'manager', ico: '🔧', svg: 'valve' },
+  admin: { label: 'Admin', profile: 'manager', ico: '🔑', svg: 'compass' },
+  reception: { label: 'Reception', profile: 'service', ico: '🛎️', svg: 'bell' },
+  housekeeping: { label: 'Housekeeping', profile: 'service', ico: '🛏️', svg: 'bed' },
+  restaurant: { label: 'Restaurant Manager', profile: 'service', ico: '🍽️', svg: 'dining' },
+  spa: { label: 'SPA', profile: 'service', ico: '💆', svg: 'lotus' },
+  bar: { label: 'Bar', profile: 'service', ico: '🍸', svg: 'cocktail' },
+  cook: { label: 'Galley (Cook)', profile: 'service', ico: '👨‍🍳', svg: 'chefhat' },
+  carpenter: { label: 'Carpenter', profile: 'technician', ico: '🔨', svg: 'hammer' },
+  electrician: { label: 'Electrician', profile: 'technician', ico: '💡', svg: 'plug' },
+  plumber: { label: 'Plumber', profile: 'technician', ico: '🚰', svg: 'faucet' },
+  electronician: { label: 'Electronician', profile: 'technician', ico: '📡', svg: 'chip' },
+  reefer: { label: 'Reeferman', profile: 'technician', ico: '❄️', svg: 'snowflake' },
+  it: { label: 'IT (Computer officer)', profile: 'technician', ico: '💻', svg: 'laptop' },
+  bosun: { label: 'Bosco', profile: 'technician', ico: '⛓️', svg: 'anchor' },
+  safety: { label: 'Safety Officer', profile: 'technician', ico: '🦺', svg: 'lifebuoy' },
+  osseo: { label: 'OSSEO (Security & Environment Officer)', profile: 'technician', ico: '🛡️', svg: 'shieldleaf' }
 };
 /* starting crew: one profile per function (names personalised later by a manager) */
 const DEFAULT_NAMES = { staff_captain: 'Emerick LE MOUEL', chief_engineer: 'Richard VITO', hotel_manager: 'Jean-Lou RODOT', admin: 'Loïc JUGAULT' };
@@ -108,7 +108,9 @@ function hasName(u) { if (!u || !u.name || !u.name.trim()) return false; const n
 function uName(u) { return !u ? '—' : hasName(u) ? u.name : funcLabel(u.func); }
 /* second line under the name: the function, or the profile type when the function is already the title */
 function uSub(u) { return !u ? '' : hasName(u) ? funcLabel(u.func) : PROFILES[profileOf(u)].label; }
-function funcIcon(f) { return (FUNCTIONS[f] || {}).ico || '👤'; }
+function funcIcon(f) { const F = FUNCTIONS[f] || {}; return (F.svg && ico(F.svg)) || F.ico || ico('user'); }
+/* personal icon chosen by the user: 'svg:<name>' (drawn icon) or an emoji (older choice) */
+function userIconHTML(i) { return i && i.startsWith('svg:') ? ico(i.slice(4)) : esc(i || ''); }
 function profileOf(u) { return u ? ((FUNCTIONS[u.func] || {}).profile || 'service') : null; }
 
 const Store = {

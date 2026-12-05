@@ -11,19 +11,20 @@ async function profilePhoto() {
   c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 160, 160);
   return c.toDataURL('image/jpeg', 0.8);
 }
-const ICON_CHOICES = ['⚓', '⚙️', '🏨', '⚡', '🔧', '🛎️', '🛏️', '🧺', '🍽️', '💆', '🍸', '👨‍🍳', '🔨', '💡', '🚰', '📡', '❄️', '💻', '⛓️', '🦺', '🛡️', '🧭', '🐧', '🐻‍❄️', '🐋', '🦭', '⭐', '🔥', '🌊', '🧊', '🚢'];
+const ICON_CHOICES = ['helm', 'propeller', 'keys', 'bolt', 'valve', 'compass', 'bell', 'bed', 'dining', 'lotus', 'cocktail', 'chefhat', 'hammer', 'plug', 'faucet', 'chip', 'snowflake', 'laptop', 'anchor', 'lifebuoy', 'shieldleaf', 'star', 'lighthouse', 'ship', 'wave', 'iceberg', 'whale', 'penguin', 'aurora'].map(n => 'svg:' + n);
 
 /* ---------- Crew ---------- */
 Views.crew = () => {
-  App.setTitle('Crew');
+  App.setTitle('Crew & PINs');
   if (!Auth.canAdmin()) { App.go('#/home', true); return; }
   const users = Store.users({ all: true });
   $('#view').innerHTML = `
-    <div class="row" style="margin-bottom:.6rem"><h1 class="grow" style="margin:0">Crew profiles</h1><button class="btn primary" id="cr-add">＋ New profile</button><button class="btn" id="cr-pins">👁 Show PINs</button><a class="btn" href="#/devices">📱 Devices</a></div>
+    ${bannerHTML('glacier', 'Crew profiles')}
+    <div class="row" style="margin-bottom:.6rem"><span class="grow"></span><button class="btn primary" id="cr-add">＋ New profile</button><button class="btn" id="cr-pins">👁 Show PINs</button><a class="btn" href="#/devices">📱 Devices</a></div>
     <p class="muted small">Each person signs in on any linked device with a 4-digit PIN. Profiles: <b>Manager</b> sees and manages every job; <b>Service</b> reports jobs; <b>Technician</b> sees and completes the jobs of their function.</p>
     ${Object.keys(PROFILES).map(p => {
       const L = users.filter(u => profileOf(u) === p);
-      return `<div class="card"><h2>${PROFILES[p].ico} ${PROFILES[p].label} (${L.filter(u => u.active !== false).length})</h2>${L.length ? `<ul class="linklist">${L.map(u => `<li class="${u.active === false ? 'muted' : ''}">${avatarHTML(u)}<a class="grow" href="#" data-u="${u.id}"><b>${esc(uName(u))}</b><br><span class="small muted">${esc(uSub(u))}${u.email ? ' · ' + esc(u.email) : ''}${u.active === false ? ' · deactivated' : ''}</span></a><span class="pinv mono" data-pv="${u.id}" translate="no"></span><button class="btn sm" data-pin="${u.id}">🔑 PIN</button></li>`).join('')}</ul>` : '<p class="muted small">No profile.</p>'}</div>`;
+      return `<div class="card"><h2>${ico(PROFILES[p].svg)} ${PROFILES[p].label} (${L.filter(u => u.active !== false).length})</h2>${L.length ? `<ul class="linklist">${L.map(u => `<li class="${u.active === false ? 'muted' : ''}">${avatarHTML(u)}<a class="grow" href="#" data-u="${u.id}"><b>${esc(uName(u))}</b><br><span class="small muted">${esc(uSub(u))}${u.email ? ' · ' + esc(u.email) : ''}${u.active === false ? ' · deactivated' : ''}</span></a><span class="pinv mono" data-pv="${u.id}" translate="no"></span><button class="btn sm" data-pin="${u.id}">🔑 PIN</button></li>`).join('')}</ul>` : '<p class="muted small">No profile.</p>'}</div>`;
     }).join('')}`;
   /* PINs: read from the relay on demand, shown only on this page, never stored on the device */
   const showPins = async () => {
@@ -52,7 +53,7 @@ Views.userDialog = (id) => {
     <div class="row"><span id="ud-av"></span><div class="btn-row"><button type="button" class="btn sm" id="ud-ph">📷 Photo</button><button type="button" class="btn sm" id="ud-phx">✕ No photo</button></div></div>
     <label class="f">Name <span class="muted small">(optional — the function is shown when empty)</span></label><input type="text" id="ud-n" value="${esc(hasName(U) ? U.name : '')}" placeholder="First name LAST NAME">
     <label class="f">Function *</label><select id="ud-f">${Object.keys(PROFILES).map(p => `<optgroup label="${PROFILES[p].label}">${Object.entries(FUNCTIONS).filter(([, f]) => f.profile === p).map(([k, f]) => `<option value="${k}" ${U.func === k ? 'selected' : ''}>${f.label}</option>`).join('')}</optgroup>`).join('')}</select>
-    <label class="f">Icon (when there is no photo)</label><div class="chips icons" id="ud-i">${ICON_CHOICES.map(i => `<button type="button" class="chip ${U.icon === i ? 'on' : ''}" data-i="${i}">${i}</button>`).join('')}</div>
+    <label class="f">Icon (when there is no photo)</label><div class="chips icons" id="ud-i">${ICON_CHOICES.map(i => `<button type="button" class="chip ${U.icon === i ? 'on' : ''}" title="${i.slice(4)}" data-i="${i}">${userIconHTML(i)}</button>`).join('')}</div>
     <div id="ud-scw"><label class="f">Responsible by default for</label><div class="chips" id="ud-sc"></div>
       <p class="small muted">Managers always see every job; these trades are shown first (dashboard, job list, notifications). None selected = overview of all trades.</p></div>
     <label class="f">E-mail (optional, to send work lists)</label><input type="email" id="ud-e" value="${esc(U.email || '')}">
@@ -93,7 +94,7 @@ Views.devices = async () => {
   App.setTitle('Devices');
   if (!Auth.canAdmin()) { App.go('#/home', true); return; }
   const v = $('#view');
-  v.innerHTML = `<div class="card"><h1 style="margin-top:0">Linked devices</h1>
+  v.innerHTML = `${bannerHTML('tempete', 'Devices')}<div class="card"><h1 style="margin-top:0">Linked devices</h1>
     <p class="small muted">A device (ship PC, phone, tablet) can use LCC Maintenance only after opening an <b>invitation link</b>. Create one link per device or per group of devices; revoke it when a device is lost or leaves the ship.</p>
     <div class="btn-row"><button class="btn primary" id="dv-add">＋ New invitation link</button></div>
     <div id="dv-list" class="mt"><p class="muted">Loading…</p></div></div>`;
@@ -137,6 +138,7 @@ Views.reports = () => {
   const act = Store.jobs().filter(j => Store.isActive(j));
   const techs = Store.techniciansOf();
   $('#view').innerHTML = `
+    ${bannerHTML('blizzard', 'Work lists & reports')}
     <div class="card"><h1 style="margin-top:0">Work lists</h1>
       <p class="small muted">PDF / Word list of the jobs to do, most urgent first, to give or send to a technician.</p>
       <label class="row"><input type="checkbox" id="wl-ph"> Include photos</label>
@@ -164,6 +166,7 @@ Views.settings = () => {
   const lock = Settings.get('autoLock', 15);
   const last = Settings.get('lastSync');
   $('#view').innerHTML = `
+    ${bannerHTML('fleurs-glace', 'Settings')}
     <div class="grid grid-2">
     <div>
       <div class="card"><h2>My profile</h2>
@@ -194,7 +197,7 @@ Views.settings = () => {
   $('#st-lock').onchange = e => { Settings.set('autoLock', +e.target.value); Auth.touch(); };
   $('#st-ph').onclick = async () => { const p = await profilePhoto(); if (p) { Store.saveUser(Object.assign({}, u, { photo: p })); Auth.refresh(); App.render(); } };
   $('#st-ic').onclick = () => {
-    const body = el(`<div class="chips icons">${ICON_CHOICES.map(i => `<button class="chip ${u.icon === i ? 'on' : ''}" data-i="${i}">${i}</button>`).join('')}</div>`);
+    const body = el(`<div class="chips icons">${ICON_CHOICES.map(i => `<button class="chip ${u.icon === i ? 'on' : ''}" data-i="${i}">${userIconHTML(i)}</button>`).join('')}</div>`);
     const m = openModal({ title: 'My icon', body, actions: [{ label: 'Default icon', onClick: () => { Store.saveUser(Object.assign({}, u, { icon: '', photo: '' })); Auth.refresh(); App.render(); } }, { label: 'Close' }] });
     $$('[data-i]', body).forEach(b => b.onclick = () => { Store.saveUser(Object.assign({}, u, { icon: b.dataset.i, photo: '' })); Auth.refresh(); m.close(); App.render(); });
   };

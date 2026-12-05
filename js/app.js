@@ -2,9 +2,9 @@
 'use strict';
 
 const NAV = {
-  manager: [['home', '⌂', 'Dashboard'], ['jobs', '☰', 'Jobs'], ['new', '＋', 'New job'], ['plan', '⌖', 'Ship plan'], ['calendar', '▦', 'Due dates'], null, ['reports', '🖨', 'Work lists & reports'], ['crew', '👥', 'Crew & PINs'], ['devices', '📱', 'Devices'], ['settings', '⚙', 'Settings']],
-  service: [['home', '⌂', 'Home'], ['new', '＋', 'Report a problem'], ['jobs', '☰', 'My reports'], ['plan', '⌖', 'Ship plan'], null, ['settings', '⚙', 'Settings']],
-  technician: [['home', '⌂', 'Home'], ['jobs', '☰', 'My jobs'], ['plan', '⌖', 'Ship plan'], ['calendar', '▦', 'Due dates'], ['new', '＋', 'Report a problem'], null, ['settings', '⚙', 'Settings']]
+  manager: [['home', 'lighthouse', 'Dashboard'], ['jobs', 'clipboard', 'Jobs'], ['new', 'plus', 'New job'], ['plan', 'shipplan', 'Ship plan'], ['calendar', 'calendar', 'Due dates'], null, ['reports', 'printer', 'Work lists & reports'], ['crew', 'crew', 'Crew & PINs'], ['devices', 'phone', 'Devices'], ['settings', 'gear', 'Settings']],
+  service: [['home', 'lighthouse', 'Home'], ['new', 'plus', 'Report a problem'], ['jobs', 'clipboard', 'My reports'], ['plan', 'shipplan', 'Ship plan'], null, ['settings', 'gear', 'Settings']],
+  technician: [['home', 'lighthouse', 'Home'], ['jobs', 'clipboard', 'My jobs'], ['plan', 'shipplan', 'Ship plan'], ['calendar', 'calendar', 'Due dates'], ['new', 'plus', 'Report a problem'], null, ['settings', 'gear', 'Settings']]
 };
 /* ---------- Install as an app (PC, Android, iPhone) ---------- */
 const Install = {
@@ -33,9 +33,9 @@ window.addEventListener('appinstalled', () => { Install.evt = null; toast('LCC M
 document.addEventListener('click', e => { if (e.target.closest('.js-install')) Install.run(); });
 
 const BOTTOM = {
-  manager: [['home', '⌂', 'Home'], ['jobs', '☰', 'Jobs'], 'fab', ['plan', '⌖', 'Plan'], ['reports', '🖨', 'Lists']],
-  service: [['home', '⌂', 'Home'], ['jobs', '☰', 'Reports'], 'fab', ['plan', '⌖', 'Plan'], ['settings', '⚙', 'Settings']],
-  technician: [['home', '⌂', 'Home'], ['jobs', '☰', 'My jobs'], 'fab', ['plan', '⌖', 'Plan'], ['calendar', '▦', 'Dates']]
+  manager: [['home', 'lighthouse', 'Home'], ['jobs', 'clipboard', 'Jobs'], 'fab', ['plan', 'shipplan', 'Plan'], ['reports', 'printer', 'Lists']],
+  service: [['home', 'lighthouse', 'Home'], ['jobs', 'clipboard', 'Reports'], 'fab', ['plan', 'shipplan', 'Plan'], ['settings', 'gear', 'Settings']],
+  technician: [['home', 'lighthouse', 'Home'], ['jobs', 'clipboard', 'My jobs'], 'fab', ['plan', 'shipplan', 'Plan'], ['calendar', 'calendar', 'Dates']]
 };
 
 const App = {
@@ -100,12 +100,12 @@ const App = {
     document.documentElement.dataset.profile = prof;
     const r = this.route === 'job' || this.route === 'edit' ? 'jobs' : this.route;
     const late = (prof === 'manager' ? Store.jobs() : prof === 'technician' ? Store.myJobs() : Store.visibleJobs()).filter(j => Store.isLate(j)).length;
-    const html = NAV[prof].filter(n => !n || !['crew', 'devices'].includes(n[0]) || Auth.canAdmin()).map(n => n ? `<a href="#/${n[0]}" class="${r === n[0] ? 'active' : ''}"><span class="ni">${n[1]}</span>${n[2]}${n[0] === 'jobs' && late ? `<span class="badge late">${late}</span>` : ''}</a>` : '<div class="navsep"></div>').join('');
-    const me = `<button class="me" id="me-%"><span>${avatarHTML(Auth.user)}</span><span class="grow"><b>${esc(uName(Auth.user))}</b><small>${esc(uSub(Auth.user))}</small></span><span title="Lock / switch user">🔒</span></button>`;
+    const html = NAV[prof].filter(n => !n || !['crew', 'devices'].includes(n[0]) || Auth.canAdmin()).map(n => n ? `<a href="#/${n[0]}" class="${r === n[0] ? 'active' : ''}"><span class="ni">${ico(n[1])}</span>${n[2]}${n[0] === 'jobs' && late ? `<span class="badge late">${late}</span>` : ''}</a>` : '<div class="navsep"></div>').join('');
+    const me = `<button class="me" id="me-%"><span>${avatarHTML(Auth.user)}</span><span class="grow"><b>${esc(uName(Auth.user))}</b><small>${esc(uSub(Auth.user))}</small></span><span title="Lock / switch user">${ico('lock')}</span></button>`;
     $('#sidenav').innerHTML = me.replace('%', 's') + `<div class="navlist">${html}</div>`;
     $('#drawernav').innerHTML = me.replace('%', 'd') + `<div class="navlist">${html}</div>`;
     ['#me-s', '#me-d'].forEach(s => $(s).onclick = () => this.switchUser());
-    $('#bottomnav').innerHTML = BOTTOM[prof].map(n => n === 'fab' ? `<a href="#/new" class="fab" aria-label="New job"><span>＋</span></a>` : `<a href="#/${n[0]}" class="${r === n[0] ? 'active' : ''}"><span>${n[1]}</span>${n[2]}</a>`).join('');
+    $('#bottomnav').innerHTML = BOTTOM[prof].map(n => n === 'fab' ? `<a href="#/new" class="fab" aria-label="New job"><span>${ico('plus')}</span></a>` : `<a href="#/${n[0]}" class="${r === n[0] ? 'active' : ''}"><span>${ico(n[1])}</span>${n[2]}</a>`).join('');
     $('#btn-me').innerHTML = avatarHTML(Auth.user, 'sm');
   },
   async switchUser() {
@@ -229,12 +229,13 @@ const App = {
   /* ---------- Start ---------- */
   async start() {
     this.applyTheme();
-    I18n.start();
+    I18n.start(); startIconDecorator();
     try { const r = await fetch('staff-config.json', { cache: 'no-store' }); if (r.ok) window.LCC_CONFIG = await r.json(); } catch (e) {}
     await Store.load();
     // a demo made by an older version (other crew list): rebuild it
     if (Relay.demo() && Settings.get('demoVersion') !== Demo.VERSION) { await Store.wipeLocal(); localStorage.removeItem('lcc.m.session'); await Demo.create(); }
     Pack.load().catch(() => {});
+    $('#btn-menu').innerHTML = ico('menu'); $('#btn-theme').innerHTML = ico('theme'); $('#btn-sync .ico').innerHTML = ico('sync');
     $('#btn-menu').onclick = () => { $('#drawer').hidden = false; };
     $('#drawer').onclick = e => { if (e.target.id === 'drawer' || e.target.closest('a')) $('#drawer').hidden = true; };
     $('#btn-theme').onclick = () => this.cycleTheme();

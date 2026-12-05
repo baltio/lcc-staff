@@ -456,3 +456,33 @@ body.locked{overflow:hidden}
 .pinv{font-weight:700;letter-spacing:.15em;min-width:3.2em;text-align:center;color:var(--accent,#1d5fa0)}
 .pinv:empty{display:none}
 .instructions{border-left:4px solid var(--pr-medium);padding:.3rem .7rem;background:color-mix(in srgb,var(--pr-medium) 10%,var(--surface))}
+
+/* ---------- drawn icons ---------- */
+.ic{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;overflow:visible}
+.ic .f{fill:currentColor;stroke:none}
+.avatar .ic{width:62%;height:62%;vertical-align:0;stroke-width:1.7}
+.avatar.pf-manager{color:#8a6418}.avatar.pf-service{color:#00695c}.avatar.pf-technician{color:#bf4a00}
+.theme-nuit .avatar.pf-manager,.theme-passerelle .avatar.pf-manager{color:var(--gold)}
+.theme-nuit .avatar.pf-service,.theme-passerelle .avatar.pf-service{color:#4db6ac}
+.theme-nuit .avatar.pf-technician,.theme-passerelle .avatar.pf-technician{color:#ffab40}
+.navlist a .ni .ic{width:1.3rem;height:1.3rem;vertical-align:-.3em}
+#bottomnav a span .ic{width:1.45rem;height:1.45rem;vertical-align:0}
+#bottomnav a.fab span .ic{width:1.9rem;height:1.9rem;stroke-width:2.4}
+.icon-btn .ic{width:1.45rem;height:1.45rem;vertical-align:-.3em}
+#btn-sync .ico .ic{display:block}
+.chips.icons .chip .ic{width:1.6rem;height:1.6rem;vertical-align:0}
+.card h2 > .ic{color:var(--accent);margin-right:.15em}
+.me .ic{width:1.1rem;height:1.1rem}
+/* ---------- photos ---------- */
+html[data-profile=manager]{--hero-img:url(../img/illus/tempete.webp);--hero-pos:center 60%}
+html[data-profile=service]{--hero-img:url(../img/illus/fleurs-glace.webp);--hero-pos:center 45%}
+html[data-profile=technician]{--hero-img:url(../img/illus/glacier.webp);--hero-pos:center 40%}
+html.theme-nuit{--hero-img:url(../img/illus/aurore.webp);--hero-pos:center 40%}
+html.theme-passerelle{--hero-img:url(../img/illus/passerelle-nuit.webp);--hero-pos:center 55%}
+.theme-passerelle #lock{background:linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,.9) 55%),url(../img/illus/passerelle-nuit.webp) center/cover no-repeat,#000}
+.photo-banner.pb{height:120px;margin-bottom:.9rem;background-position:center 50%;box-shadow:var(--shadow)}
+@media (min-width:900px){.photo-banner.pb{height:150px}}
+.theme-passerelle .photo-banner.pb{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(3) brightness(.55)}
+.empty{background:linear-gradient(180deg,rgba(255,255,255,.88),rgba(255,255,255,.88)),url(../img/illus/blizzard.webp) center/cover;border-radius:12px}
+.theme-nuit .empty,.theme-passerelle .empty{background:none}
+.empty-ico .ic{width:2.6rem;height:2.6rem;color:var(--accent);stroke-width:1.4}
