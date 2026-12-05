@@ -87,6 +87,7 @@ JobView.detail = (id, container) => {
       </dl>
       ${photos.length ? `<div class="mt">${galleryHTML(j.photos, false)}</div>` : ''}
       <h3>Description</h3><p class="prewrap" translate="no">${esc(j.description) || '<span class="muted">—</span>'}</p>
+      ${j.instructions ? `<h3>Instructions</h3><p class="prewrap instructions" translate="no">${esc(j.instructions)}</p>` : ''}
       <h3>Location</h3>${j.loc ? `<p><b translate="no">${esc(j.loc.zoneName || '')}</b> <span class="muted small">${DECK_LABEL(j.loc.deck)}${j.loc.mvz ? ' · MVZ ' + j.loc.mvz : ''}</span>${j.loc.precision ? `<br>${esc(j.loc.precision)}` : ''}</p>${j.loc.x != null ? '<img class="minimap" id="d-map" alt="">' : ''}` : '<p class="muted">Not located.</p>'}
       <dl class="kv mt">
         <dt>Reported by</dt><dd>${ut(j.reporter || Store.userName(j.createdBy))} — ${fmtDateTime(j.reportedAt)}</dd>
@@ -228,7 +229,7 @@ JobView.edit = (id) => {
   if (isNew && !Store.can('create')) { App.go('#/home', true); return; }
   App.setTitle(isNew ? 'New job' : 'Edit ' + src.num);
   const prof = Auth.profile();
-  const D = isNew ? Object.assign({ title: '', trade: prof === 'technician' ? Auth.user.func : '', assignees: [], cat: '', priority: 'low', type: 'problem', photos: [], description: '', loc: null, reportedAt: nowISO(), reporter: '', pax: null, due: 'd3', dueDate: null }, App.prefill || {}) : clone(src);
+  const D = isNew ? Object.assign({ title: '', trade: prof === 'technician' ? Auth.user.func : '', assignees: [], cat: '', priority: 'low', type: 'problem', photos: [], description: '', instructions: '', loc: null, reportedAt: nowISO(), reporter: '', pax: null, due: 'd3', dueDate: null }, App.prefill || {}) : clone(src);
   D.cat = jobCat(D); D.priority = jobLevel(D); D.type = jobType(D);
   App.prefill = null;
   if (!D.dueDate) D.dueDate = Store.dueDate(D.reportedAt, D.due);
@@ -257,21 +258,23 @@ JobView.edit = (id) => {
       <div id="fe-photos"></div>
       <label class="f" for="fe-desc">Description</label>
       <div class="with-mic"><textarea id="fe-desc" placeholder="What is wrong, since when, risks…">${esc(D.description)}</textarea></div>
+      <label class="f" for="fe-ins">Instructions</label>
+      <div class="with-mic"><textarea id="fe-ins" placeholder="For the technician: access, safety, key, contact, parts…">${esc(D.instructions || '')}</textarea></div>
       <label class="f">Location</label>
       <div id="fe-loc"></div>
       <div class="grid grid-2">
         <div><label class="f" for="fe-rpb">Reported by</label><input type="text" id="fe-rpb" list="fe-rpbl" value="${esc(D.reporter || '')}" placeholder="Who saw the problem? (empty = you)"><datalist id="fe-rpbl">${Store.users().map(u => `<option value="${esc(uName(u))}">${esc(uSub(u))}</option>`).join('')}${REPORTERS.map(r => `<option value="${I18n.tr(r)}">`).join('')}</datalist>
           <div class="chips" id="fe-rpq" style="margin-top:.4rem"><button type="button" class="chip" data-r="${esc(uName(Auth.user))}">🙋 Me</button>${REPORTERS.map(r => `<button type="button" class="chip" data-r="${I18n.tr(r)}">${r}</button>`).join('')}</div>
-          <label class="f" for="fe-rep">Report date</label><input type="date" id="fe-rep" value="${D.reportedAt.slice(0, 10)}"></div>
+          <label class="f" for="fe-rep">Report date and time</label><input type="datetime-local" id="fe-rep" value="${localDT(D.reportedAt)}"></div>
         <div><label class="f">Due</label><div class="chips" id="fe-due">${Object.entries(DUES).map(([k, d]) => `<button type="button" class="chip ${D.due === k ? 'on' : ''}" data-v="${k}">${d.label}</button>`).join('')}</div>
           <div class="row" style="margin-top:.4rem"><span class="small muted">Due date</span><input type="date" id="fe-dd" value="${D.dueDate}" style="width:auto"></div></div>
       </div>
       ${canAssign ? `<label class="f">Technician(s)</label><div class="chips" id="fe-tech"></div>` : ''}
       <div class="form-actions"><button type="button" class="btn" id="fe-cancel">Cancel</button><button type="button" class="btn primary" id="fe-save">💾 Save</button></div>
     </form>`;
-  ['#fe-title', '#fe-desc'].forEach(s => attachMic($(s)));
+  ['#fe-title', '#fe-desc', '#fe-ins'].forEach(s => attachMic($(s)));
   const single = (sel, key, after) => $$(sel + ' .chip').forEach(c => c.onclick = () => { D[key] = c.dataset.v; $$(sel + ' .chip').forEach(x => x.classList.toggle('on', x === c)); after && after(); });
-  const setDue = () => { if (D.due !== 'custom') { D.dueDate = Store.dueDate($('#fe-rep').value || todayISO(), D.due); $('#fe-dd').value = D.dueDate; } };
+  const setDue = () => { if (D.due !== 'custom') { D.dueDate = Store.dueDate(($('#fe-rep').value || todayISO()).slice(0, 10), D.due); $('#fe-dd').value = D.dueDate; } };
   single('#fe-trade', 'trade', () => { D.assignees = D.assignees.filter(x => !D.trade || (Store.user(x) || {}).func === D.trade); drawTech(); });
   single('#fe-prio', 'priority');
   single('#fe-cat', 'cat', () => { $('#fe-pax').hidden = D.cat !== 'pax' && !paxVal(); if (isNew && D.cat === 'hzd' && D.due !== 'asap' && D.due !== 'custom') $('#fe-due .chip[data-v=asap]').click(); });
@@ -328,8 +331,9 @@ JobView.edit = (id) => {
   $('#fe-save').onclick = () => {
     D.title = $('#fe-title').value.trim();
     D.description = $('#fe-desc').value.trim();
-    const rep = $('#fe-rep').value || todayISO();
-    if (rep !== D.reportedAt.slice(0, 10)) D.reportedAt = new Date(rep + 'T' + new Date().toTimeString().slice(0, 8)).toISOString();
+    D.instructions = $('#fe-ins').value.trim();
+    const rep = $('#fe-rep').value;
+    if (rep && rep !== localDT(D.reportedAt)) { const t = new Date(rep); if (!isNaN(t)) D.reportedAt = t.toISOString(); }
     D.dueDate = $('#fe-dd').value || Store.dueDate(D.reportedAt, D.due);
     if (!D.title) {
       if (D.description) D.title = D.description.split(/[.\n]/)[0].slice(0, 80);
@@ -338,7 +342,7 @@ JobView.edit = (id) => {
     if (!D.cat) { toast('Choose a category: HZD, PAX or Crew.', 'err'); $('#fe-cat').scrollIntoView({ block: 'center' }); return; }
     D.reporter = $('#fe-rpb').value.trim() || (isNew ? uName(Auth.user) : D.reporter || Store.userName(D.createdBy));
     D.pax = paxVal();
-    const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, loc: D.loc, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
+    const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, instructions: D.instructions, loc: D.loc, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
     let j;
     if (isNew) { j = Store.createJob(fields); toast('Job ' + j.num + ' created', 'ok'); }
     else { j = Store.updateJob(id, fields); toast('Job saved', 'ok'); }

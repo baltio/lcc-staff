@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.3.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -51,7 +51,7 @@ const MANAGER_SCOPE = {
   admin: null
 };
 /* people who report a problem without being a profile of the app */
-const REPORTERS = ['Butler', 'Guest', 'Crew member'];
+const REPORTERS = ['Guest', 'Crew member'];
 
 /* Priorities, most urgent first. The colour (css --pr-<key>) is the colour of the job card. */
 const PRIOS = {
@@ -186,7 +186,7 @@ const Store = {
     const t = nowISO();
     const j = Object.assign({
       id: uid('job'), num: this.nextNum(), title: '', trade: '', assignees: [], cat: '', priority: 'low', type: 'problem',
-      photos: [], description: '', loc: null, reportedAt: t, createdBy: Auth.user ? Auth.user.id : '', reporter: Auth.user ? uName(Auth.user) : '', pax: null,
+      photos: [], description: '', instructions: '', loc: null, reportedAt: t, createdBy: Auth.user ? Auth.user.id : '', reporter: Auth.user ? uName(Auth.user) : '', pax: null,
       due: 'd3', dueDate: null, status: 'created', hold: null, completion: null, verified: null,
       journal: [], deleted: false, createdAt: t
     }, obj);
@@ -199,7 +199,7 @@ const Store = {
   },
   updateJob(id, patch) {
     const j = this.job(id); if (!j) return;
-    const names = { title: 'title', type: 'type', description: 'description', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger' };
+    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger' };
     const changed = [];
     Object.keys(patch).forEach(k => {
       if (JSON.stringify(j[k]) === JSON.stringify(patch[k])) return;

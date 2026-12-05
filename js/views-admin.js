@@ -19,18 +19,30 @@ Views.crew = () => {
   if (!Auth.canAdmin()) { App.go('#/home', true); return; }
   const users = Store.users({ all: true });
   $('#view').innerHTML = `
-    <div class="row" style="margin-bottom:.6rem"><h1 class="grow" style="margin:0">Crew profiles</h1><button class="btn primary" id="cr-add">＋ New profile</button><a class="btn" href="#/devices">📱 Devices</a></div>
+    <div class="row" style="margin-bottom:.6rem"><h1 class="grow" style="margin:0">Crew profiles</h1><button class="btn primary" id="cr-add">＋ New profile</button><button class="btn" id="cr-pins">👁 Show PINs</button><a class="btn" href="#/devices">📱 Devices</a></div>
     <p class="muted small">Each person signs in on any linked device with a 4-digit PIN. Profiles: <b>Manager</b> sees and manages every job; <b>Service</b> reports jobs; <b>Technician</b> sees and completes the jobs of their function.</p>
     ${Object.keys(PROFILES).map(p => {
       const L = users.filter(u => profileOf(u) === p);
-      return `<div class="card"><h2>${PROFILES[p].ico} ${PROFILES[p].label} (${L.filter(u => u.active !== false).length})</h2>${L.length ? `<ul class="linklist">${L.map(u => `<li class="${u.active === false ? 'muted' : ''}">${avatarHTML(u)}<a class="grow" href="#" data-u="${u.id}"><b>${esc(uName(u))}</b><br><span class="small muted">${esc(uSub(u))}${u.email ? ' · ' + esc(u.email) : ''}${u.active === false ? ' · deactivated' : ''}</span></a><button class="btn sm" data-pin="${u.id}">🔑 PIN</button></li>`).join('')}</ul>` : '<p class="muted small">No profile.</p>'}</div>`;
+      return `<div class="card"><h2>${PROFILES[p].ico} ${PROFILES[p].label} (${L.filter(u => u.active !== false).length})</h2>${L.length ? `<ul class="linklist">${L.map(u => `<li class="${u.active === false ? 'muted' : ''}">${avatarHTML(u)}<a class="grow" href="#" data-u="${u.id}"><b>${esc(uName(u))}</b><br><span class="small muted">${esc(uSub(u))}${u.email ? ' · ' + esc(u.email) : ''}${u.active === false ? ' · deactivated' : ''}</span></a><span class="pinv mono" data-pv="${u.id}" translate="no"></span><button class="btn sm" data-pin="${u.id}">🔑 PIN</button></li>`).join('')}</ul>` : '<p class="muted small">No profile.</p>'}</div>`;
     }).join('')}`;
+  /* PINs: read from the relay on demand, shown only on this page, never stored on the device */
+  const showPins = async () => {
+    const auth = await Auth.adminAuth(); if (!auth) return;
+    const b = $('#cr-pins'); b.disabled = true;
+    try {
+      const r = await Relay.call('pins', { auth });
+      $$('[data-pv]').forEach(s => { const p = r.pins[s.dataset.pv] || {}; s.textContent = p.pin ? p.pin + (p.locked ? ' 🔒' : '') : p.set ? '????' : '—'; s.title = p.pin ? (p.locked ? 'Locked: set a new PIN' : '') : p.set ? I18n.tr('Set before this function existed: use 🔑 PIN to give a new one.') : I18n.tr('No PIN yet'); });
+      b.textContent = I18n.tr('🙈 Hide PINs'); b.dataset.on = '1';
+    } catch (e) { toast(e.network ? 'Network needed to show the PINs.' : e.message, 'err'); }
+    b.disabled = false;
+  };
+  $('#cr-pins').onclick = () => { if ($('#cr-pins').dataset.on) { $$('[data-pv]').forEach(s => { s.textContent = ''; }); $('#cr-pins').textContent = I18n.tr('👁 Show PINs'); delete $('#cr-pins').dataset.on; } else showPins(); };
   $('#cr-add').onclick = () => Views.userDialog(null);
   $$('[data-u]').forEach(a => a.onclick = e => { e.preventDefault(); Views.userDialog(a.dataset.u); });
   $$('[data-pin]').forEach(b => b.onclick = async () => {
     const u = Store.user(b.dataset.pin);
     const p = await newPinDialog(uName(u));
-    if (p && await Auth.setPin(u.id, p)) toast('PIN set for ' + uName(u) + '. Tell them in person.', 'ok', 5000);
+    if (p && await Auth.setPin(u.id, p)) { toast('PIN set for ' + uName(u) + '. Tell them in person.', 'ok', 5000); if ($('#cr-pins').dataset.on) showPins(); }
   });
 };
 Views.userDialog = (id) => {

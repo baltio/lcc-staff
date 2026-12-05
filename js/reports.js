@@ -22,6 +22,7 @@ const Reports = {
       ['Technician(s)', (j.assignees || []).map(x => Store.userLabel(x)).join(', ') || '—']
     ] });
     if (j.description) { blocks.push({ t: 'h', text: 'Description' }, { t: 'p', text: j.description }); }
+    if (j.instructions) { blocks.push({ t: 'h', text: 'Instructions' }, { t: 'p', text: j.instructions }); }
     const ph = (j.photos || []).filter(p => !p.deleted);
     if (ph.length) blocks.push({ t: 'imgs', items: await Promise.all(ph.map(async p => { const i = await Exporter.imgFromBlob(p.annotated || p.blob); if (i) i.caption = p.caption || ''; return i; })) });
     const snap = await planSnapshot(j.loc, { w: 1000, h: 380 });
@@ -52,6 +53,7 @@ const Reports = {
         blocks.push({ t: 'h', level: 2, text: `${j.num} · ${prioText(j)} · ${j.title}` });
         blocks.push({ t: 'kv', rows: [['Location', j.loc ? lieuText(j.loc) : '—'], ['Due', fmtDate(j.dueDate) + (Store.isLate(j) ? ' (overdue)' : '')], ...(j.pax ? [['Passenger', Store.paxText(j.pax)]] : []), ['Reported by', (j.reporter || Store.userName(j.createdBy)) + ', ' + fmtDate(j.reportedAt)], ['Status', STATUSES[j.status].label + (j.hold ? ' — ' + j.hold.reason : '')]] });
         if (j.description) blocks.push({ t: 'p', text: j.description });
+        if (j.instructions) blocks.push({ t: 'p', text: '➤ ' + j.instructions });
         if (withPhotos) {
           const ph = (j.photos || []).filter(p => !p.deleted).slice(0, 2);
           if (ph.length) blocks.push({ t: 'imgs', width: 32, items: await Promise.all(ph.map(p => Exporter.imgFromBlob(p.annotated || p.blob, 700))) });

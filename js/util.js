@@ -207,3 +207,6 @@ function attachMic(field) {
     try { rec.start(); } catch (e) { b.classList.remove('rec'); }
   };
 }
+
+/* ISO date → value of an <input type=datetime-local> (device local time) */
+function localDT(iso) { const d = new Date(iso || Date.now()); if (isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }

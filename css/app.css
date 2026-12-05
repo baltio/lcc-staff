@@ -453,3 +453,6 @@ body.locked{overflow:hidden}
 .scope-bar .chip{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.15rem .55rem}
 .scope-bar .sc-t{font-weight:400;font-size:.92em;opacity:.9}
 .lock-install{text-align:center;margin-top:.8rem}
+.pinv{font-weight:700;letter-spacing:.15em;min-width:3.2em;text-align:center;color:var(--accent,#1d5fa0)}
+.pinv:empty{display:none}
+.instructions{border-left:4px solid var(--pr-medium);padding:.3rem .7rem;background:color-mix(in srgb,var(--pr-medium) 10%,var(--surface))}
