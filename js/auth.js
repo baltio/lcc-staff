@@ -184,7 +184,7 @@ const Lock = {
     if (!Relay.configured() && !Relay.demo()) return this.joinScreen(root);
     const users = Store.users();
     if (!users.length) {
-      root.innerHTML = `${this.head()}<div class="lock-card"><p>${Sync.state === 'syncing' ? '⟳ Loading the crew list…' : Sync.state === 'offline' ? 'Offline: the crew list will load when the network is back.' : Sync.lastError ? '⚠ ' + esc(Sync.lastError) : 'Loading the crew list…'}</p><button class="btn primary" id="lk-retry">⟳ Retry</button></div>`;
+      root.innerHTML = `${this.head()}<div class="lock-card"><p>${Sync.state === 'syncing' ? '⟳ Loading the crew list…' : Sync.state === 'offline' ? 'Offline: the crew list will load when the network is back.' + (Sync.netDetail ? `<br><span class="small muted" translate="no">${esc(Sync.netDetail)}</span>` : '') : Sync.lastError ? '⚠ ' + esc(Sync.lastError) : 'Loading the crew list…'}</p><button class="btn primary" id="lk-retry">⟳ Retry</button></div>`;
       $('#lk-retry').onclick = () => Sync.run(true).then(() => this.render());
       return;
     }

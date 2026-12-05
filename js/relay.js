@@ -8,7 +8,15 @@
 const PULL_EVERY = 15 * 60000;
 
 const Relay = {
-  url() { return Settings.get('relayUrl') || (window.LCC_CONFIG && LCC_CONFIG.relayUrl) || ''; },
+  /* The ship relay is the one in staff-config.json. An invitation link may carry another form of its address
+     (editor test URL /dev, library URL…), which only the owner can open: then the configured one is used. */
+  pick(u) {
+    const c = (window.LCC_CONFIG && LCC_CONFIG.relayUrl) || '';
+    if (!u) return c;
+    if (c && !Settings.get('relayTest') && !/^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/.test(u)) return c;
+    return u;
+  },
+  url() { return this.pick(Settings.get('relayUrl')); },
   token() { return localStorage.getItem('lcc.m.token') || ''; },
   configured() { return !!(this.url() && this.token()); },
   demo() { return Settings.get('demo') === true; },
@@ -20,6 +28,7 @@ const Relay = {
     try {
       r = await fetch(this.url(), { method: 'POST', redirect: 'follow', signal: ctl.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: this.token(), action }, payload)) });
     } catch (e) {
+      Sync.netDetail = (e.name === 'AbortError' ? 'timeout' : String(e.message || e)) + ' — ' + this.url().replace(/^https:\/\//, '').replace(/\/s\/([\w-]{6})[\w-]*([\w-]{4})\//, '/s/$1…$2/');
       throw Object.assign(new Error(e.name === 'AbortError' ? 'The relay did not answer in time.' : 'Relay unreachable (no network?).'), { network: true });
     } finally { clearTimeout(t); }
     let j;
@@ -39,7 +48,7 @@ const Relay = {
   async join(url, token) {
     const changed = (this.url() && this.url() !== url) || this.demo();
     if (changed) await Store.wipeLocal();
-    Settings.set('relayUrl', url);
+    Settings.set('relayUrl', this.pick(url));
     Settings.set('demo', false);
     localStorage.setItem('lcc.m.token', token);
   },
