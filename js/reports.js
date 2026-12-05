@@ -1,159 +1,86 @@
-/* Construction des documents : fiche / consignes, rapport hebdomadaire, relève d'équipage */
+/* Documents: job sheet, work list (per technician / trade), job list, weekly report */
 'use strict';
 
 const Reports = {
-  statusLine(f) {
-    const late = Store.isLate(f), d = Store.daysLeft(f);
-    return STATUTS[f.statut].label + (f.statut !== 'cloture' && f.echeance ? (late ? ` — EN RETARD de ${-d} j` : d === 0 ? ' — échéance aujourd\'hui' : ` — J-${d}`) : '');
+  jobRow(j) {
+    return [j.num, prioText(j), j.title + (j.loc ? '\n📍 ' + lieuText(j.loc) : ''), inChargeText(j), STATUSES[j.status].label + (j.status === 'on_hold' && j.hold ? ' — ' + j.hold.reason : ''), fmtDate(j.dueDate) + (Store.isLate(j) ? ' (overdue)' : '')];
   },
-  rowsFor(f) {
-    return [
-      ['N°', f.num],
-      ['Type', TYPES[f.type]?.label || f.type],
-      ['Priorité', 'P' + f.priorite + ' — ' + PRIOS[f.priorite].label],
-      ['Statut', this.statusLine(f)],
-      ['Échéance', fmtDate(f.echeance)],
-      ['Responsable', Store.contactLabel(f.responsable)],
-      ['Interlocuteurs', (f.interlocuteurs || []).map(id => Store.contactLabel(id)).join(', ') || '—'],
-      ['Localisation', lieuText(f.lieu) || '—'],
-      ...(f.piece && (f.statut === 'piece' || f.piece.recue) ? [['Pièce' + (f.piece.recue ? ' (reçue le ' + fmtDate(f.piece.recue) + ')' : ' attendue'), Store.pieceText(f.piece) + (Store.isPieceLate(f) ? ' — EN RETARD' : '') + (f.piece.notes ? ' — ' + f.piece.notes : '')]] : []),
-      ['Créée le', fmtDateTime(f.createdAt) + ' par ' + (f.createdBy || '')],
-      ...(f.recurrence ? [['Récurrence', 'Tous les ' + f.recurrence.every + ' ' + ({ j: 'jour(s)', s: 'semaine(s)', m: 'mois', a: 'an(s)' })[f.recurrence.unit]]] : [])
-    ];
-  },
-  async ficheDoc(f, opts = {}) {
-    const o = Object.assign({ photos: true, plan: true, journal: true, consignesFirst: false }, opts);
-    const blocks = [];
-    const title = (o.consignesFirst ? 'Consignes — ' : 'Fiche ') + f.num + ' — ' + f.titre;
-    blocks.push({ t: 'title', text: title, sub: TYPES[f.type]?.label + ' · P' + f.priorite + ' ' + PRIOS[f.priorite].label + ' · ' + this.statusLine(f) });
-    if (o.consignesFirst && f.consignes) { blocks.push({ t: 'h', text: 'Consignes à appliquer' }); blocks.push({ t: 'p', text: f.consignes, bold: true }); }
-    blocks.push({ t: 'kv', rows: this.rowsFor(f) });
-    if (f.description) { blocks.push({ t: 'h', text: 'Description' }); blocks.push({ t: 'p', text: f.description }); }
-    if (!o.consignesFirst && f.consignes) { blocks.push({ t: 'h', text: 'Consignes à transmettre' }); blocks.push({ t: 'p', text: f.consignes }); }
-    if (o.plan && f.lieu && f.lieu.x != null) {
-      const src = await planSnapshot(f.lieu);
-      if (src) { blocks.push({ t: 'h', text: 'Localisation sur le plan' }); blocks.push({ t: 'imgs', width: 98, items: [{ src, w: 900, h: 380, caption: lieuText(f.lieu) }] }); }
+  head: ['No.', 'Priority', 'Job / location', 'In charge', 'Status', 'Due'],
+
+  async jobDoc(j) {
+    const blocks = [{ t: 'title', text: j.num + ' — ' + j.title, sub: prioText(j) + ' · ' + STATUSES[j.status].label }];
+    blocks.push({ t: 'kv', rows: [
+      ['Person in charge', j.trade ? funcLabel(j.trade) : 'Not assigned'],
+      ['Category', jobCat(j) ? PRIOS[jobCat(j)].label + ' — ' + PRIOS[jobCat(j)].long : '—'],
+      ['Priority', PRIOS[jobLevel(j)].label],
+      ['Type', TYPES[jobType(j)].label],
+      ['Location', j.loc ? lieuText(j.loc) : '—'],
+      ...(j.pax ? [['Passenger', Store.paxText(j.pax)]] : []),
+      ['Reported by', (j.reporter || Store.userName(j.createdBy)) + ' — ' + fmtDateTime(j.reportedAt)],
+      ['Created by', Store.userLabel(j.createdBy)],
+      ['Due', fmtDate(j.dueDate) + (Store.isLate(j) ? ' (overdue)' : '')],
+      ['Technician(s)', (j.assignees || []).map(x => Store.userLabel(x)).join(', ') || '—']
+    ] });
+    if (j.description) { blocks.push({ t: 'h', text: 'Description' }, { t: 'p', text: j.description }); }
+    const ph = (j.photos || []).filter(p => !p.deleted);
+    if (ph.length) blocks.push({ t: 'imgs', items: await Promise.all(ph.map(async p => { const i = await Exporter.imgFromBlob(p.annotated || p.blob); if (i) i.caption = p.caption || ''; return i; })) });
+    const snap = await planSnapshot(j.loc, { w: 1000, h: 380 });
+    if (snap) blocks.push({ t: 'imgs', width: 100, items: [{ src: snap, w: 1000, h: 380 }] });
+    if (j.status === 'on_hold' && j.hold) blocks.push({ t: 'h', text: 'On hold' }, { t: 'p', text: Store.holdText(j.hold) });
+    if (j.completion) {
+      blocks.push({ t: 'h', text: 'Completed' }, { t: 'kv', rows: [['On', fmtDateTime(j.completion.date)], ['By', Store.userLabel(j.completion.by)], ['Parts used', j.completion.parts || '—'], ['Checked', j.verified ? fmtDateTime(j.verified.date) + ' — ' + Store.userName(j.verified.by) : 'not yet']] }, { t: 'p', text: j.completion.work || '' });
+      if (j.completion.photo) { const i = await Exporter.imgFromBlob(j.completion.photo); if (i) { i.caption = 'After'; blocks.push({ t: 'imgs', items: [i] }); } }
     }
-    const photos = (f.photos || []).filter(p => !p.deleted);
-    if (o.photos && photos.length) {
-      const items = [];
-      for (const p of photos) { const i = await Exporter.imgFromBlob(p.annotated || p.blob); if (i) items.push(Object.assign(i, { caption: p.legende || fmtDateTime(p.date) })); }
-      if (items.length) { blocks.push({ t: 'h', text: 'Photos' }); blocks.push({ t: 'imgs', width: 48, items }); }
-    }
-    if ((f.refs || []).length) { blocks.push({ t: 'h', text: 'Documents de référence' }); blocks.push({ t: 'table', head: ['Type', 'N° / référence', 'Lien'], rows: f.refs.map(r => [r.type, r.numero || '', r.lien || '']) }); }
-    const docs = (f.docs || []).map(id => Store.data.documents[id]).filter(d => d && !d.deleted);
-    if (docs.length) { blocks.push({ t: 'h', text: 'Pièces jointes (dans LCC Staff)' }); blocks.push({ t: 'list', items: docs.map(d => d.nom + ' (' + d.categorie + ')') }); }
-    const liees = (f.liees || []).map(id => Store.fiche(id)).filter(Boolean);
-    if (liees.length) { blocks.push({ t: 'h', text: 'Fiches liées' }); blocks.push({ t: 'list', items: liees.map(l => l.num + ' — ' + l.titre + ' (' + STATUTS[l.statut].label + ')') }); }
-    if (f.cloture) {
-      blocks.push({ t: 'h', text: 'Rapport de clôture' });
-      blocks.push({ t: 'kv', rows: [['Clôturée le', fmtDateTime(f.cloture.date)], ['Par', f.cloture.par || ''], ['Réalisé par', f.cloture.realisePar || '—'], ['Actions réalisées', f.cloture.actions || '—'], ['Résultat', f.cloture.resultat || '—'], ['Suivi à prévoir', f.cloture.suivi || '—']] });
-      if (f.cloture.photo) { const i = await Exporter.imgFromBlob(f.cloture.photo); if (i) blocks.push({ t: 'imgs', width: 48, items: [Object.assign(i, { caption: 'Après intervention' })] }); }
-    }
-    if (o.journal && f.journal.length) {
-      blocks.push({ t: 'h', text: 'Historique' });
-      blocks.push({ t: 'table', head: ['Date', 'Auteur', 'Événement'], rows: f.journal.map(j => [fmtDateTime(j.date), j.auteur || '', j.texte]) });
-    }
-    return { title, subtitle: o.consignesFirst ? 'Consignes' : 'Fiche de suivi', filename: f.num + '_' + f.titre, blocks };
+    blocks.push({ t: 'h', text: 'History' }, { t: 'table', raw: [1], head: ['Date', 'By', 'Event'], rows: j.journal.map(e => [fmtDateTime(e.date), e.author || '', e.text]) });
+    return { rawTitle: true, title: j.num + ' ' + j.title, subtitle: 'Job sheet', filename: j.num + '_' + j.title, blocks };
   },
 
-  ficheRow(f) {
-    const d = Store.daysLeft(f);
-    return [f.num, 'P' + f.priorite, f.titre, f.lieu ? (f.lieu.zoneName || '') + ' ' + DECK_LABEL(f.lieu.deck) : '—', Store.contactShort(f.responsable), fmtDate(f.echeance) + (Store.isLate(f) ? ` (retard ${-d} j)` : ''), STATUTS[f.statut].label];
-  },
-  /* Tableau des pièces attendues (rapports, relève, export de liste) */
-  pieceHead: ['N°', 'Fiche', 'Pièce', 'Fournisseur', 'N° cde', 'Arrivée prévue'],
-  pieceRows(list) {
-    return list.filter(f => f.statut === 'piece' && f.piece)
-      .sort((a, b) => ((a.piece.eta || '9').localeCompare(b.piece.eta || '9')))
-      .map(f => [f.num, f.titre, f.piece.designation || '', f.piece.fournisseur || '', f.piece.commande || '', f.piece.eta ? fmtDate(f.piece.eta) + (Store.isPieceLate(f) ? ' (RETARD ' + -daysBetween(todayISO(), f.piece.eta) + ' j)' : '') : '—']);
-  },
-  sortActive(list) {
-    return list.sort((a, b) => (Store.isLate(b) - Store.isLate(a)) || (a.priorite - b.priorite) || (a.echeance || '9').localeCompare(b.echeance || '9'));
-  },
-
-  /* Rapport hebdomadaire */
-  weeklyData(startISO) {
-    const endISO = addDays(startISO, 6);
-    const inWeek = iso => iso && iso.slice(0, 10) >= startISO && iso.slice(0, 10) <= endISO;
-    const all = Store.fiches();
-    const toLocal = iso => iso ? toISODate(new Date(iso)) : '';
-    return {
-      start: startISO, end: endISO,
-      created: all.filter(f => inWeek(toLocal(f.createdAt))),
-      closed: all.filter(f => f.cloture && inWeek(toLocal(f.cloture.date))),
-      active: this.sortActive(all.filter(f => Store.isActive(f))),
-      late: this.sortActive(all.filter(f => Store.isLate(f))),
-      dueNext: this.sortActive(all.filter(f => Store.isActive(f) && f.echeance > endISO && f.echeance <= addDays(endISO, 7))),
-      events: all.flatMap(f => f.journal.filter(j => inWeek(toLocal(j.date))).map(j => ({ f, j })))
-    };
-  },
-  weeklyDoc(startISO, { responsable = null } = {}) {
-    const W = this.weeklyData(startISO);
-    const filt = l => responsable ? l.filter(f => f.responsable === responsable || (f.interlocuteurs || []).includes(responsable)) : l;
-    const wk = isoWeek(parseDate(startISO));
-    const title = 'Rapport hebdomadaire — semaine ' + wk.week + (responsable ? ' — ' + Store.contactShort(responsable) : '');
-    const head = ['N°', 'P', 'Titre', 'Lieu', 'Responsable', 'Échéance', 'Statut'];
-    const B = [{ t: 'title', text: title, sub: 'Du ' + fmtDate(W.start) + ' au ' + fmtDate(W.end) }];
-    const act = filt(W.active), late = filt(W.late), cr = filt(W.created), cl = filt(W.closed);
-    B.push({ t: 'kv', rows: [['Fiches actives', String(act.length)], ['Dont en retard', String(late.length)], ['Nouvelles cette semaine', String(cr.length)], ['Clôturées cette semaine', String(cl.length)], ['Critiques (P1) actives', String(act.filter(f => f.priorite === 1).length)]] });
-    if (late.length) { B.push({ t: 'h', text: 'En retard' }); B.push({ t: 'table', head, rows: late.map(f => this.ficheRow(f)) }); }
-    B.push({ t: 'h', text: 'Nouvelles fiches' });
-    if (cr.length) B.push({ t: 'table', head, rows: cr.map(f => this.ficheRow(f)) }); else B.push({ t: 'p', text: 'Aucune.' });
-    B.push({ t: 'h', text: 'Clôturées' });
-    if (cl.length) B.push({ t: 'table', head: ['N°', 'Titre', 'Clôturée le', 'Actions réalisées'], rows: cl.map(f => [f.num, f.titre, fmtDate(toISODate(new Date(f.cloture.date))), f.cloture.actions || '']) }); else B.push({ t: 'p', text: 'Aucune.' });
-    const pr = this.pieceRows(act);
-    if (pr.length) { B.push({ t: 'h', text: 'Pièces attendues (' + pr.length + ')' }); B.push({ t: 'table', head: this.pieceHead, rows: pr }); }
-    const nx = filt(W.dueNext);
-    if (nx.length) { B.push({ t: 'h', text: 'Échéances de la semaine prochaine' }); B.push({ t: 'table', head, rows: nx.map(f => this.ficheRow(f)) }); }
-    if (!responsable) {
-      B.push({ t: 'h', text: 'Fiches actives par responsable' });
-      const by = {};
-      act.forEach(f => (by[f.responsable || '—'] = by[f.responsable || '—'] || []).push(f));
-      Object.keys(by).sort((a, b) => by[b].length - by[a].length).forEach(r => {
-        B.push({ t: 'h', level: 2, text: Store.contactLabel(r) + ' — ' + by[r].length + ' fiche(s)' + (by[r].some(f => Store.isLate(f)) ? ', dont ' + by[r].filter(f => Store.isLate(f)).length + ' en retard' : '') });
-        B.push({ t: 'table', head: ['N°', 'P', 'Titre', 'Échéance', 'Statut'], rows: by[r].map(f => { const x = this.ficheRow(f); return [x[0], x[1], x[2], x[5], x[6]]; }) });
-      });
-    } else {
-      B.push({ t: 'h', text: 'Toutes vos fiches actives' });
-      if (act.length) B.push({ t: 'table', head, rows: act.map(f => this.ficheRow(f)) }); else B.push({ t: 'p', text: 'Aucune.' });
+  /* Work list to give to a technician (or a whole trade): what is to be done, most urgent first */
+  async workListDoc({ uid: who, trade, withPhotos = false, includeHold = true }) {
+    const u = who ? Store.user(who) : null;
+    let L = Store.jobs().filter(j => Store.isActive(j) && (includeHold || j.status !== 'on_hold'));
+    if (u) L = L.filter(j => Store.isInCharge(j, u));
+    else if (trade) L = L.filter(j => j.trade === trade);
+    L = Store.sort(L);
+    const name = u ? Store.userLabel(u.id) : trade ? funcLabel(trade) : 'All trades';
+    const blocks = [{ t: 'title', text: 'Work list — ' + name, sub: fmtDate(todayISO(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + L.length + ' job(s)' }];
+    if (!L.length) blocks.push({ t: 'p', sys: true, text: 'No job to do.' });
+    else {
+      blocks.push({ t: 'table', raw: [3], head: ['✓', ...this.head], rows: L.map(j => ['☐', ...this.jobRow(j)]) });
+      blocks.push({ t: 'h', text: 'Details' });
+      for (const j of L) {
+        blocks.push({ t: 'h', level: 2, text: `${j.num} · ${prioText(j)} · ${j.title}` });
+        blocks.push({ t: 'kv', rows: [['Location', j.loc ? lieuText(j.loc) : '—'], ['Due', fmtDate(j.dueDate) + (Store.isLate(j) ? ' (overdue)' : '')], ...(j.pax ? [['Passenger', Store.paxText(j.pax)]] : []), ['Reported by', (j.reporter || Store.userName(j.createdBy)) + ', ' + fmtDate(j.reportedAt)], ['Status', STATUSES[j.status].label + (j.hold ? ' — ' + j.hold.reason : '')]] });
+        if (j.description) blocks.push({ t: 'p', text: j.description });
+        if (withPhotos) {
+          const ph = (j.photos || []).filter(p => !p.deleted).slice(0, 2);
+          if (ph.length) blocks.push({ t: 'imgs', width: 32, items: await Promise.all(ph.map(p => Exporter.imgFromBlob(p.annotated || p.blob, 700))) });
+        }
+        blocks.push({ t: 'p', sys: true, text: 'Done: ☐   Remarks: ________________________________________________' });
+      }
     }
-    return { title, subtitle: 'Rapport hebdomadaire', filename: 'Rapport_S' + wk.week + '_' + wk.year + (responsable ? '_' + Store.contactShort(responsable) : ''), blocks: B };
+    return { title: 'Work list — ' + name, subtitle: 'Work list', filename: 'Work_list_' + name + '_' + todayISO(), blocks };
   },
 
-  /* Relève d'équipage */
-  releveDoc(r) {
-    const all = Store.fiches();
-    const act = this.sortActive(all.filter(f => Store.isActive(f)));
-    const since = r.depuis || '';
-    const closed = all.filter(f => f.cloture && (!since || toISODate(new Date(f.cloture.date)) >= since));
-    const title = 'Relève — ' + fmtDate(r.date);
-    const B = [{ t: 'title', text: 'Document de relève', sub: 'Second Capitaine — Le Commandant Charcot — ' + fmtDate(r.date) }];
-    B.push({ t: 'kv', rows: [['Relevé', r.de || ''], ['Relevant', r.a || ''], ['Date', fmtDate(r.date)], ['Fiches actives', act.length + (act.filter(f => Store.isLate(f)).length ? ' (dont ' + act.filter(f => Store.isLate(f)).length + ' en retard)' : '')], ['Clôturées depuis ' + (since ? fmtDate(since) : 'le début'), String(closed.length)]] });
-    if (r.notes) { B.push({ t: 'h', text: 'Points importants / notes de relève' }); B.push({ t: 'p', text: r.notes }); }
-    const sec = (lbl, list) => { if (!list.length) return; B.push({ t: 'h', text: lbl + ' (' + list.length + ')' }); };
-    [1, 2, 3, 4].forEach(p => {
-      const list = act.filter(f => f.priorite === p);
-      sec('Priorité P' + p + ' — ' + PRIOS[p].label, list);
-      list.forEach(f => {
-        B.push({ t: 'h', level: 2, text: f.num + ' — ' + f.titre + (Store.isLate(f) ? '  [EN RETARD]' : '') });
-        B.push({ t: 'kv', rows: [['Statut', this.statusLine(f)], ['Échéance', fmtDate(f.echeance)], ['Responsable', Store.contactLabel(f.responsable)], ['Lieu', lieuText(f.lieu) || '—']] });
-        if (f.description) B.push({ t: 'p', text: f.description });
-        if (f.consignes) B.push({ t: 'p', text: 'Consignes : ' + f.consignes, bold: true });
-        const last = f.journal.filter(j => j.type !== 'creation').slice(-(r.nbJournal || 3));
-        if (last.length) B.push({ t: 'list', items: last.map(j => fmtDateTime(j.date) + ' — ' + j.texte.replace(/\n/g, ' ')) });
-      });
-    });
-    const pr = this.pieceRows(act);
-    if (pr.length) { B.push({ t: 'h', text: 'Pièces attendues' }); B.push({ t: 'table', head: this.pieceHead, rows: pr }); }
-    const rec = act.filter(f => f.recurrence);
-    if (rec.length) { B.push({ t: 'h', text: 'Contrôles récurrents en cours' }); B.push({ t: 'table', head: ['N°', 'Titre', 'Fréquence', 'Prochaine échéance'], rows: rec.map(f => [f.num, f.titre, f.recurrence.every + ' ' + ({ j: 'j', s: 'sem.', m: 'mois', a: 'an' })[f.recurrence.unit], fmtDate(f.echeance)]) }); }
-    if (closed.length) { B.push({ t: 'h', text: 'Clôturées pendant la période' }); B.push({ t: 'table', head: ['N°', 'Titre', 'Clôturée le', 'Actions'], rows: closed.map(f => [f.num, f.titre, fmtDate(toISODate(new Date(f.cloture.date))), f.cloture.actions || '']) }); }
-    return { title, subtitle: 'Relève d\'équipage', filename: 'Releve_' + r.date, blocks: B };
+  listDoc(L, title) {
+    return { title, subtitle: 'Job list', filename: title, blocks: [{ t: 'title', text: title, sub: fmtDate(todayISO()) + ' · ' + L.length + ' job(s)' }, { t: 'table', raw: [2], head: this.head, rows: L.map(j => this.jobRow(j)) }] };
   },
 
-  listDoc(fiches, title) {
-    if (fiches.length && fiches.every(f => f.statut === 'piece' && f.piece)) return { title, subtitle: 'Pièces attendues', filename: title, blocks: [{ t: 'title', text: title, sub: fiches.length + ' pièce(s) attendue(s)' }, { t: 'table', head: this.pieceHead, rows: this.pieceRows(fiches) }] };
-    return { title, subtitle: 'Liste de fiches', filename: title, blocks: [{ t: 'title', text: title, sub: fiches.length + ' fiche(s)' }, { t: 'table', head: ['N°', 'P', 'Titre', 'Lieu', 'Responsable', 'Échéance', 'Statut'], rows: fiches.map(f => this.ficheRow(f)) }] };
+  weeklyDoc(from) {
+    const to = todayISO();
+    const all = Store.jobs();
+    const created = all.filter(j => j.reportedAt.slice(0, 10) >= from);
+    const done = all.filter(j => j.completion && j.completion.date.slice(0, 10) >= from);
+    const act = Store.sort(all.filter(j => Store.isActive(j)));
+    const late = act.filter(j => Store.isLate(j));
+    const hold = act.filter(j => j.status === 'on_hold');
+    const blocks = [{ t: 'title', text: 'Maintenance report', sub: fmtDate(from) + ' → ' + fmtDate(to) }];
+    blocks.push({ t: 'kv', rows: [['Jobs reported', String(created.length)], ['Jobs completed', String(done.length)], ['Active jobs', String(act.length)], ['Overdue', String(late.length)], ['On hold', String(hold.length)], ['HZD / PAX active', String(act.filter(j => ['hzd', 'pax'].includes(jobCat(j))).length)]] });
+    blocks.push({ t: 'h', text: 'By person in charge' }, { t: 'table', head: ['Person in charge', 'Active', 'Overdue', 'On hold', 'Completed in period'], rows: TRADES.map(t => [funcLabel(t), act.filter(j => j.trade === t).length, late.filter(j => j.trade === t).length, hold.filter(j => j.trade === t).length, done.filter(j => j.trade === t).length].map(String)).filter(r => r.slice(1).some(x => x !== '0')) });
+    if (late.length) blocks.push({ t: 'h', text: 'Overdue' }, { t: 'table', raw: [2], head: this.head, rows: late.map(j => this.jobRow(j)) });
+    if (hold.length) blocks.push({ t: 'h', text: 'On hold' }, { t: 'table', raw: [1, 3], head: ['No.', 'Job', 'In charge', 'Reason', 'Expected'], rows: hold.map(j => [j.num, j.title, inChargeText(j), Store.holdText(j.hold), j.hold && j.hold.eta ? fmtDate(j.hold.eta) : '—']) });
+    if (done.length) blocks.push({ t: 'h', text: 'Completed in the period' }, { t: 'table', raw: [1, 2], head: ['No.', 'Job', 'Completed by', 'On', 'Checked'], rows: done.map(j => [j.num, j.title, Store.userName(j.completion.by), fmtDate(j.completion.date), j.verified ? '✔' : '']) });
+    blocks.push({ t: 'h', text: 'All active jobs' }, { t: 'table', raw: [2], head: this.head, rows: act.map(j => this.jobRow(j)) });
+    return { title: 'Maintenance report ' + fmtDate(to), subtitle: 'Maintenance report', filename: 'Maintenance_report_' + to, blocks };
   }
 };

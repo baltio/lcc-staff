@@ -12,20 +12,20 @@ const Annotator = {
       const shapes = [];
       let tool = 'arrow', color = '#ff1744', size = 2, cur = null;
       const COLORS = ['#ff1744', '#ffea00', '#00e676', '#2979ff', '#ffffff', '#000000'];
-      const box = el(`<div class="modal-bg"><div class="modal full" role="dialog" aria-label="Annoter la photo">
+      const box = el(`<div class="modal-bg"><div class="modal full" role="dialog" aria-label="Annotate photo">
         <div class="anno-bar">
-          <button data-t="arrow" title="Flèche">➚</button>
-          <button data-t="circle" title="Cercle">◯</button>
+          <button data-t="arrow" title="Arrow">➚</button>
+          <button data-t="circle" title="Circle">◯</button>
           <button data-t="rect" title="Rectangle">▭</button>
-          <button data-t="pen" title="Trait libre">✎</button>
-          <button data-t="text" title="Texte">T</button>
+          <button data-t="pen" title="Free line">✎</button>
+          <button data-t="text" title="Text">T</button>
           <span style="width:6px"></span>
-          ${COLORS.map(c => `<button class="col" data-c="${c}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join('')}
-          <button data-s="1" title="Épaisseur">▁▂▃</button>
+          ${COLORS.map(c => `<button class="col" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}
+          <button data-s="1" title="Thickness">▁▂▃</button>
           <span class="spacer"></span>
-          <button data-a="undo" title="Annuler le dernier tracé">↶</button>
-          <button data-a="cancel" title="Fermer sans enregistrer">✕</button>
-          <button data-a="save" title="Enregistrer" style="background:#2e7d32;border-color:#2e7d32">✔ Enregistrer</button>
+          <button data-a="undo" title="Undo">↶</button>
+          <button data-a="cancel" title="Close without saving">✕</button>
+          <button data-a="save" title="Save" style="background:#2e7d32;border-color:#2e7d32">✔ Save</button>
         </div>
         <div class="anno-stage"><canvas></canvas></div></div></div>`);
       $('#modal-root').appendChild(box);
@@ -35,7 +35,7 @@ const Annotator = {
       const refresh = () => {
         $$('[data-t]', box).forEach(b => b.classList.toggle('on', b.dataset.t === tool));
         $$('[data-c]', box).forEach(b => b.classList.toggle('on', b.dataset.c === color));
-        $('[data-s]', box).textContent = ['▁ fin', '▂ moyen', '▃ épais'][(size - 1) % 3];
+        $('[data-s]', box).textContent = ['▁ thin', '▂ medium', '▃ thick'][(size - 1) % 3];
       };
       const draw = () => {
         g.drawImage(img, 0, 0, W, H);
@@ -69,7 +69,7 @@ const Annotator = {
         e.preventDefault();
         const p = pos(e);
         if (tool === 'text') {
-          const t = await promptBox('Texte à ajouter', '', { placeholder: 'ex : fuite ici' });
+          const t = await promptBox('Text to add', '', { placeholder: 'e.g. leak here' });
           if (t) { shapes.push({ t: 'text', a: p, text: t, color, lw: lw() }); draw(); }
           return;
         }
@@ -93,7 +93,7 @@ const Annotator = {
         resolve(out);
       };
       $('[data-a=undo]', box).onclick = () => { shapes.pop(); draw(); };
-      $('[data-a=cancel]', box).onclick = async () => { if (!shapes.length || await confirmBox('Abandonner les annotations ?', 'Abandonner', true)) finish(false); };
+      $('[data-a=cancel]', box).onclick = async () => { if (!shapes.length || await confirmBox('Discard the annotations?', 'Discard', true)) finish(false); };
       $('[data-a=save]', box).onclick = () => finish(true);
       refresh(); draw();
     });

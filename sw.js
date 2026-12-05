@@ -1,10 +1,9 @@
-/* Service worker LCC Staff : fonctionnement hors ligne + notifications de rappel.
-   Changer VERSION à chaque mise à jour de l'application. */
-const VERSION = 'lcc-staff-1.6.0';
+/* LCC Maintenance service worker: offline use + notifications. Change VERSION for each release. */
+const VERSION = 'lcc-maint-2.0.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/util.js', 'js/db.js', 'js/store.js', 'js/merge.js', 'js/drive.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',
-  'js/exporter.js', 'js/reports.js', 'js/views.js', 'js/views-fiche.js', 'js/views-more.js', 'js/app.js',
+  'js/util.js', 'js/db.js', 'js/i18n.js', 'js/store.js', 'js/merge.js', 'js/relay.js', 'js/auth.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',
+  'js/exporter.js', 'js/reports.js', 'js/views.js', 'js/views-job.js', 'js/views-admin.js', 'js/app.js',
   'img/icon-192.png', 'img/icon-512.png', 'img/icon-96.png',
   'img/illus/banquise.webp', 'img/illus/aurore.webp', 'img/illus/passerelle.webp',
   'img/logo/wordmark-blanc.png', 'img/logo/wordmark-bleu.png', 'img/logo/wordmark-bleu.jpg', 'img/logo/embleme-blanc.png', 'img/logo/monogramme-blanc.png', 'img/logo/tampon-blanc.png',
@@ -23,7 +22,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return; // Google : jamais en cache
+  if (url.origin !== location.origin) return; // relay: never cached
   if (url.pathname.endsWith('staff-config.json')) {
     e.respondWith(fetch(req).catch(() => caches.match(req)));
     return;
@@ -38,7 +37,7 @@ self.addEventListener('fetch', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const target = (e.notification.data && e.notification.data.url) || '#/accueil';
+  const target = (e.notification.data && e.notification.data.url) || '#/home';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     for (const c of list) { c.postMessage({ url: target }); return c.focus(); }
     return self.clients.openWindow('./' + target);

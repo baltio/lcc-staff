@@ -35,7 +35,7 @@ const Zones = {
     return this.all().filter(z => norm(z.n + ' ' + z.id + ' ' + DECK_LABEL(z.d) + ' mvz' + z.m).includes(q)).slice(0, 40);
   },
   typeLabel(t) {
-    return ({ technical: 'Technique', machinery: 'Machine', stairway: 'Escalier', outdoor: 'Extérieur', public: 'Public', galley: 'Cuisine', bridge: 'Passerelle', accommodation: 'Cabine / logement', storage: 'Stockage', service: 'Service' })[t] || t;
+    return ({ technical: 'Technical', machinery: 'Machinery', stairway: 'Stairway', outdoor: 'Outdoor', public: 'Public', galley: 'Galley', bridge: 'Bridge', accommodation: 'Cabin / accommodation', storage: 'Storage', service: 'Service' })[t] || t;
   }
 };
 function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
@@ -48,11 +48,11 @@ function pointInPoly(x, y, pts) {
   return inside;
 }
 function polyArea(p) { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); }
-function prioColor(p) { return getComputedStyle(document.documentElement).getPropertyValue('--p' + p).trim() || '#1d5fa0'; }
+function prioColor(p) { return getComputedStyle(document.documentElement).getPropertyValue('--pr-' + p).trim() || '#1d5fa0'; }
 
-/* Vue de plan.
-   mode 'pick' : choisir un emplacement (onPick({zone, deck, x, y}))
-   mode 'overview' : afficher les fiches (pins), onPin(id), onZone(zone, x, y) */
+/* Plan view.
+   mode 'pick': choose a location (onPick({zone, deck, x, y}))
+   mode 'overview': show jobs (pins), onPin(id), onZone(zone, x, y) */
 class PlanView {
   constructor(container, opts = {}) {
     this.c = container;
@@ -69,13 +69,13 @@ class PlanView {
     this.c.innerHTML = `
       <div class="plan-wrap">
         <div class="row">
-          <input type="search" class="grow plan-search" placeholder="Rechercher un local (ex : laundry, 4.12, galley…)" aria-label="Rechercher un local">
+          <input type="search" class="grow plan-search" placeholder="Search a space (e.g. laundry, 4.12, galley…)" aria-label="Search a space">
         </div>
         <div class="zone-results" hidden></div>
         <div class="deck-tabs" role="tablist">${Pack.decks().slice().reverse().map(d => `<button data-deck="${d}" class="${d === this.deck ? 'on' : ''}">${d === 'DKDB' ? '00' : d.replace(/^DK/, '')}<span class="n">${counts[d] ? counts[d] + ' ●' : '&nbsp;'}</span></button>`).join('')}</div>
         <div class="plan-vp">
-          <div class="plan-bow">AVANT ▶</div>
-          <div class="plan-zoom"><button data-z="in" aria-label="Zoomer">+</button><button data-z="out" aria-label="Dézoomer">−</button><button data-z="fit" aria-label="Ajuster">⤢</button></div>
+          <div class="plan-bow">BOW ▶</div>
+          <div class="plan-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Fit">⤢</button></div>
           <div class="plan-stage"><img alt="Plan ${esc(DECK_LABEL(this.deck))}"><svg></svg></div>
         </div>
         <div class="plan-info small"></div>
@@ -94,7 +94,7 @@ class PlanView {
     search.oninput = () => {
       const list = Zones.search(search.value);
       res.hidden = !search.value;
-      res.innerHTML = list.length ? list.map(z => `<button data-k="${esc(z.key)}"><b>${esc(z.n)}</b><span class="muted small">${DECK_LABEL(z.d)} · MVZ ${z.m}</span></button>`).join('') : '<div class="muted small" style="padding:.6rem">Aucun local trouvé</div>';
+      res.innerHTML = list.length ? list.map(z => `<button data-k="${esc(z.key)}"><b>${esc(z.n)}</b><span class="muted small">${DECK_LABEL(z.d)} · MVZ ${z.m}</span></button>`).join('') : '<div class="muted small" style="padding:.6rem">No space found</div>';
       $$('button', res).forEach(b => b.onclick = () => {
         const z = Zones.find(b.dataset.k);
         res.hidden = true; search.value = '';
@@ -150,9 +150,9 @@ class PlanView {
     const sel = this.o.selection;
     const n = this.o.pins.filter(p => p.deck === this.deck).length;
     if (this.o.mode === 'pick') {
-      this.info.innerHTML = sel && sel.zoneName ? `📍 <b>${esc(sel.zoneName)}</b> — ${DECK_LABEL(sel.deck)}, MVZ ${sel.mvz ?? '?'}` : `<span class="muted">Touchez le plan à l'endroit du problème. ${DECK_LABEL(this.deck)}.</span>`;
+      this.info.innerHTML = sel && sel.zoneName ? `📍 <b>${esc(sel.zoneName)}</b> — ${DECK_LABEL(sel.deck)}, MVZ ${sel.mvz ?? '?'}` : `<span class="muted">Tap the plan where the problem is. ${DECK_LABEL(this.deck)}.</span>`;
     } else if (!this._zoneInfo) {
-      this.info.innerHTML = `<span class="muted">${DECK_LABEL(this.deck)} — ${n} fiche(s) active(s). Touchez une épingle ou un local.</span>`;
+      this.info.innerHTML = `<span class="muted">${DECK_LABEL(this.deck)} — ${n} active job(s). Tap a pin or a space.</span>`;
     }
   }
   /* Écran en portrait (téléphone) : le plan est tourné de 90°, l'avant du navire en haut.
@@ -163,7 +163,7 @@ class PlanView {
     const changed = rot !== this.rot;
     this.rot = rot;
     const bow = $('.plan-bow', this.c);
-    if (bow) bow.textContent = rot ? '▲ AVANT' : 'AVANT ▶';
+    if (bow) bow.textContent = rot ? '▲ BOW' : 'BOW ▶';
     return changed;
   }
   dims() { return this.rot ? [this.h * this.s, this.w * this.s] : [this.w * this.s, this.h * this.s]; }
@@ -276,7 +276,7 @@ class PlanView {
   }
   selectZone(z, x, y) {
     if (this.o.mode === 'pick') {
-      this.o.selection = { deck: this.deck, x: Math.round(x), y: Math.round(y), zoneKey: z ? z.key : null, zoneId: z ? z.id : null, zoneName: z ? z.n : 'Hors zone répertoriée — ' + DECK_LABEL(this.deck), mvz: z ? z.m : null, type: z ? z.t : null };
+      this.o.selection = { deck: this.deck, x: Math.round(x), y: Math.round(y), zoneKey: z ? z.key : null, zoneId: z ? z.id : null, zoneName: z ? z.n : 'Outside listed spaces — ' + DECK_LABEL(this.deck), mvz: z ? z.m : null, type: z ? z.t : null };
       this.drawOverlay(); this.updateInfo();
       this.o.onPick && this.o.onPick(this.o.selection);
     } else {
@@ -311,7 +311,7 @@ async function planSnapshot(lieu, { w = 900, h = 380, scale = 1.1 } = {}) {
     g.beginPath(); g.arc(X, Y, 7, 0, Math.PI * 2); g.fillStyle = '#c62828'; g.fill();
     g.fillStyle = 'rgba(11,37,69,.85)'; g.fillRect(0, h - 30, w, 30);
     g.fillStyle = '#fff'; g.font = '600 16px Barlow, Arial'; g.textBaseline = 'middle';
-    g.fillText((lieu.zoneName || '') + ' — ' + DECK_LABEL(lieu.deck) + (lieu.mvz ? ' — MVZ ' + lieu.mvz : ''), 10, h - 15);
+    g.fillText(I18n.tr((lieu.zoneName || '') + ' — ' + DECK_LABEL(lieu.deck)) + (lieu.mvz ? ' — MVZ ' + lieu.mvz : ''), 10, h - 15);
     return c.toDataURL('image/jpeg', 0.85);
   } catch (e) { console.warn(e); return null; }
 }

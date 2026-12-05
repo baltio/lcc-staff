@@ -1,4 +1,4 @@
-/* Utilitaires généraux */
+/* Utilities */
 'use strict';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -33,12 +33,12 @@ function daysBetween(a, b) { return Math.round((parseDate(b) - parseDate(a)) / 8
 function fmtDate(s, opts) {
   if (!s) return '—';
   const d = parseDate(s);
-  return d.toLocaleDateString('fr-FR', opts || { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(I18n.locale(), opts || { day: '2-digit', month: 'short', year: 'numeric' });
 }
 function fmtDateTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  return d.toLocaleDateString(I18n.locale(), { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 function localDateTimeValue(d) { // pour <input type=datetime-local>
   return toISODate(d) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
@@ -59,10 +59,12 @@ function debounce(fn, ms) {
 function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
 function fmtSize(n) {
   if (n == null) return '';
-  if (n < 1024) return n + ' o';
-  if (n < 1048576) return (n / 1024).toFixed(0) + ' Ko';
-  return (n / 1048576).toFixed(1) + ' Mo';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
 }
+/* text typed by the crew: never translated */
+function ut(s) { return `<span translate="no">${esc(s)}</span>`; }
 function el(html) {
   const t = document.createElement('template');
   t.innerHTML = html.trim();
@@ -144,10 +146,10 @@ function openModal({ title = '', body = '', actions = [], cls = '', onClose } = 
   const f = $('input,select,textarea', mb); if (f && !('ontouchstart' in window)) setTimeout(() => f.focus(), 50);
   return { el: m, close };
 }
-function confirmBox(msg, okLabel = 'Confirmer', danger = false) {
+function confirmBox(msg, okLabel = 'Confirm', danger = false) {
   return new Promise(res => {
-    openModal({ title: 'Confirmation', body: `<p>${esc(msg)}</p>`, onClose: () => res(false),
-      actions: [{ label: 'Annuler', onClick: () => res(false) }, { label: okLabel, cls: danger ? 'danger' : 'primary', onClick: () => { res(true); } }] });
+    openModal({ title: 'Please confirm', body: `<p>${esc(msg)}</p>`, onClose: () => res(false),
+      actions: [{ label: 'Cancel', onClick: () => res(false) }, { label: okLabel, cls: danger ? 'danger' : 'primary', onClick: () => { res(true); } }] });
   });
 }
 function promptBox(title, value = '', { multiline = false, placeholder = '' } = {}) {
@@ -155,7 +157,7 @@ function promptBox(title, value = '', { multiline = false, placeholder = '' } = 
     let done = false;
     const body = multiline ? `<div class="with-mic"><textarea id="pb-in" placeholder="${esc(placeholder)}">${esc(value)}</textarea></div>` : `<input type="text" id="pb-in" value="${esc(value)}" placeholder="${esc(placeholder)}">`;
     const m = openModal({ title, body, onClose: () => { if (!done) res(null); },
-      actions: [{ label: 'Annuler' }, { label: 'Valider', cls: 'primary', onClick: (mm) => { done = true; res($('#pb-in', mm).value); } }] });
+      actions: [{ label: 'Cancel' }, { label: 'OK', cls: 'primary', onClick: (mm) => { done = true; res($('#pb-in', mm).value); } }] });
     if (multiline) attachMic($('#pb-in', m.el));
   });
 }
@@ -173,13 +175,13 @@ function attachMic(field) {
   })();
   if (!Speech.supported) return;
   if ($('.mic', wrap)) return;
-  const b = el('<button type="button" class="mic" title="Dictée vocale" aria-label="Dictée vocale">🎤</button>');
+  const b = el('<button type="button" class="mic" title="Voice dictation" aria-label="Voice dictation">🎤</button>');
   wrap.appendChild(b);
   b.onclick = () => {
     if (Speech.active && Speech.active.btn === b) { Speech.active.rec.stop(); return; }
     if (Speech.active) Speech.active.rec.stop();
     const rec = new Speech.Rec();
-    rec.lang = (Settings.get('dictLang') || 'fr-FR');
+    rec.lang = (Settings.get('dictLang') || I18n.locale());
     rec.continuous = true; rec.interimResults = true;
     const start = field.value; let finals = '';
     rec.onresult = e => {
@@ -195,9 +197,9 @@ function attachMic(field) {
       field.dispatchEvent(new Event('input', { bubbles: true }));
     };
     rec.onerror = e => {
-      if (e.error === 'not-allowed') toast('Micro refusé : autorisez le micro dans Chrome.', 'err');
-      else if (e.error === 'network') toast('Dictée indisponible hors ligne sur cet appareil.', 'err');
-      else if (e.error !== 'aborted' && e.error !== 'no-speech') toast('Dictée : ' + e.error, 'err');
+      if (e.error === 'not-allowed') toast('Microphone blocked: allow the microphone in Chrome.', 'err');
+      else if (e.error === 'network') toast('Dictation is not available offline on this device.', 'err');
+      else if (e.error !== 'aborted' && e.error !== 'no-speech') toast('Dictation: ' + e.error, 'err');
     };
     rec.onend = () => { b.classList.remove('rec'); if (Speech.active && Speech.active.rec === rec) Speech.active = null; };
     Speech.active = { rec, btn: b };

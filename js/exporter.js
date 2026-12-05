@@ -1,6 +1,6 @@
-/* Exports : PDF (impression Chrome), Word .docx (généré localement), texte e-mail, partage, agenda .ics.
-   Un document = { title, subtitle, filename, blocks: [...] }
-   Blocs : title | h | p | kv | table | imgs | list | sep */
+/* Exports: PDF (Chrome print), Word .docx (built locally), e-mail text, share.
+   A document = { title, subtitle, filename, blocks: [...] }
+   Blocks: title | h | p | kv | table | imgs | list | sep */
 'use strict';
 
 const Exporter = {
@@ -36,7 +36,7 @@ const Exporter = {
       }
       return '';
     }).join('\n');
-    return `<div class="pdoc"><div class="pd-head"><img src="img/logo/wordmark-bleu.png" alt="Le Commandant Charcot"><div><b>LCC Staff</b><div class="s">${esc(doc.subtitle || '')}</div></div><div style="margin-left:auto" class="s">${fmtDateTime(nowISO())}</div></div>${B}<div class="pd-foot">Établi par ${esc(Store.author())} — LCC Staff v${APP_VERSION}</div></div>`;
+    return `<div class="pdoc"><div class="pd-head"><img src="img/logo/wordmark-bleu.png" alt="Le Commandant Charcot"><div><b>LCC Maintenance</b><div class="s">${esc(doc.subtitle || '')}</div></div><div style="margin-left:auto" class="s">${fmtDateTime(nowISO())}</div></div>${B}<div class="pd-foot">Issued by ${esc(Exporter.author())} — LCC Maintenance v${APP_VERSION}</div></div>`;
   },
   print(doc) {
     const root = $('#print-root');
@@ -59,14 +59,14 @@ const Exporter = {
         case 'title': out.push(b.text.toUpperCase()); if (b.sub) out.push(b.sub); out.push(''); break;
         case 'h': out.push(''); out.push((b.level === 2 ? '• ' : '■ ') + b.text); break;
         case 'p': out.push(b.text); break;
-        case 'kv': b.rows.forEach(r => out.push(r[0] + ' : ' + r[1])); break;
+        case 'kv': b.rows.forEach(r => out.push(r[0] + ': ' + r[1])); break;
         case 'table': b.rows.forEach(r => out.push('- ' + r.filter(Boolean).join(' | '))); break;
         case 'list': b.items.forEach(i => out.push('- ' + i)); break;
-        case 'imgs': if (b.items.length) out.push('(' + b.items.length + ' image(s) dans le document joint)'); break;
+        case 'imgs': if (b.items.length) out.push('(' + b.items.length + ' picture(s) in the attached document)'); break;
         case 'sep': out.push('—'); break;
       }
     });
-    out.push('', '--', Store.author() + ' — Le Commandant Charcot');
+    out.push('', '--', this.author() + ' — Le Commandant Charcot');
     return out.join('\n');
   },
 
@@ -104,7 +104,7 @@ const Exporter = {
     let body = '';
     const logo = await this.logo();
     if (logo) body += para(image(logo, 2700000));
-    body += para(run('LCC Staff', { b: true, color: '#0B2545', sz: 18 }) + run('   ' + (doc.subtitle || '') + ' — ' + fmtDateTime(nowISO()), { color: '#666666', sz: 18 }));
+    body += para(run('LCC Maintenance', { b: true, color: '#0B2545', sz: 18 }) + run('   ' + (doc.subtitle || '') + ' — ' + fmtDateTime(nowISO()), { color: '#666666', sz: 18 }));
     doc.blocks.forEach(b => {
       switch (b.t) {
         case 'title': body += para(run(b.text), 'Title'); if (b.sub) body += para(run(b.sub, { color: '#555555' })); break;
@@ -127,11 +127,11 @@ const Exporter = {
         case 'sep': body += para(''); break;
       }
     });
-    body += para(run('Établi par ' + Store.author() + ' — LCC Staff v' + APP_VERSION, { color: '#888888', sz: 16 }));
+    body += para(run('Issued by ' + this.author() + ' — LCC Maintenance v' + APP_VERSION, { color: '#888888', sz: 16 }));
     const document_xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>`;
     const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="21"/><w:lang w:val="fr-FR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="21"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
 <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="120" w:after="120"/></w:pPr><w:rPr><w:b/><w:color w:val="0B2545"/><w:sz w:val="40"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="C9D3DE"/></w:pBdr><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="0B2545"/><w:sz w:val="28"/></w:rPr></w:style>
@@ -141,7 +141,7 @@ const Exporter = {
     const files = [
       ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`],
       ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`],
-      ['docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${x(doc.title)}</dc:title><dc:creator>${x(Store.author())}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`],
+      ['docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${x(doc.title)}</dc:title><dc:creator>${x(this.author())}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`],
       ['word/document.xml', document_xml],
       ['word/styles.xml', styles],
       ['word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${rels}</Relationships>`]
@@ -154,7 +154,7 @@ const Exporter = {
   mailto(emails, subject, text, cc = []) {
     let body = text;
     const LIM = 1800;
-    if (body.length > LIM) body = body.slice(0, LIM) + '\n[…] (suite dans le document joint)';
+    if (body.length > LIM) body = body.slice(0, LIM) + '\n[…] (continued in the attached document)';
     const href = 'mailto:' + emails.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(subject) + (cc.length ? '&cc=' + cc.map(encodeURIComponent).join(',') : '') + '&body=' + encodeURIComponent(body);
     window.location.href = href;
   },
@@ -166,66 +166,48 @@ const Exporter = {
       catch (e) { if (e.name === 'AbortError') return true; }
     }
     downloadBlob(blob, file.name);
-    toast('Partage non disponible : le fichier Word a été téléchargé.');
+    toast('Sharing not available: the Word file has been downloaded.');
     return false;
   },
 
-  /* Fenêtre « Transmettre » : PDF, Word, e-mail (liste de contacts), partage */
-  dialog(makeDoc, { title = 'Exporter / transmettre', to = [], subject = '' } = {}) {
-    const contacts = Store.contacts().filter(c => c.email);
+  author() { return Auth.user ? Auth.user.name + ' (' + funcLabel(Auth.user.func) + ')' : ''; },
+  /* Export / send dialog: PDF, Word, e-mail (crew with an e-mail address), share */
+  dialog(makeDoc, { title = 'Export / send', to = [], subject = '' } = {}) {
+    const contacts = Store.users().filter(c => c.email);
     const body = el(`<div>
       <div class="btn-row">
-        <button class="btn" data-x="pdf">🖨 PDF / imprimer</button>
+        <button class="btn" data-x="pdf">🖨 PDF / print</button>
         <button class="btn" data-x="docx">📄 Word (.docx)</button>
-        ${navigator.share ? '<button class="btn" data-x="share">📤 Partager (Gmail, WhatsApp…)</button>' : ''}
+        ${navigator.share ? '<button class="btn" data-x="share">📤 Share (Gmail, WhatsApp…)</button>' : ''}
       </div>
-      <h3>Envoyer par e-mail</h3>
-      ${contacts.length ? `<div class="chips" id="ex-to">${contacts.map(c => `<button type="button" class="chip ${to.includes(c.id) ? 'on' : ''}" data-id="${esc(c.id)}">${esc(c.fonction)}${c.nom ? ' — ' + esc(c.nom) : ''}</button>`).join('')}</div>` : '<p class="muted small">Aucun contact avec adresse e-mail : complétez la page Contacts.</p>'}
-      <label class="f">Autres adresses (séparées par des virgules)</label>
-      <input type="text" id="ex-more" placeholder="nom@exemple.com">
-      <p class="muted small">L'e-mail s'ouvre dans votre messagerie avec le texte. Pour joindre les photos, utilisez « Partager » (téléphone) ou joignez le fichier Word / PDF.</p>
-      <div class="btn-row"><button class="btn primary" data-x="mail">✉ Préparer l'e-mail</button></div>
+      <h3>Send by e-mail</h3>
+      ${contacts.length ? `<div class="chips" id="ex-to">${contacts.map(c => `<button type="button" class="chip ${to.includes(c.id) ? 'on' : ''}" data-id="${esc(c.id)}">${esc(c.name)} — ${esc(funcLabel(c.func))}</button>`).join('')}</div>` : '<p class="muted small">No crew member with an e-mail address (Crew page).</p>'}
+      <label class="f">Other addresses (comma separated)</label>
+      <input type="text" id="ex-more" placeholder="name@example.com">
+      <p class="muted small">The e-mail opens in your mail app with the text. To include the photos, use “Share” (phone) or attach the Word / PDF file.</p>
+      <div class="btn-row"><button class="btn primary" data-x="mail">✉ Prepare the e-mail</button></div>
     </div>`);
     $$('#ex-to .chip', body).forEach(c => c.onclick = () => c.classList.toggle('on'));
-    const m = openModal({ title, body, actions: [{ label: 'Fermer' }] });
+    const m = openModal({ title, body, actions: [{ label: 'Close' }] });
     let cache = null;
-    const get = async () => cache || (cache = await makeDoc());
+    const get = async () => cache || (cache = I18n.doc(await makeDoc()));
     $$('[data-x]', body).forEach(b => b.onclick = async () => {
       b.disabled = true;
       try {
         const doc = await get();
         if (b.dataset.x === 'pdf') { m.close(); this.print(doc); }
-        else if (b.dataset.x === 'docx') { downloadBlob(await this.toDocx(doc), safeFileName(doc.filename || doc.title) + '.docx'); toast('Document Word enregistré dans Téléchargements', 'ok'); }
+        else if (b.dataset.x === 'docx') { downloadBlob(await this.toDocx(doc), safeFileName(doc.filename || doc.title) + '.docx'); toast('Word document saved in Downloads', 'ok'); }
         else if (b.dataset.x === 'share') { await this.share(doc, this.toText(doc)); }
         else if (b.dataset.x === 'mail') {
           const ids = $$('#ex-to .chip.on', body).map(c => c.dataset.id);
-          const emails = ids.map(id => Store.contact(id)?.email).filter(Boolean)
+          const emails = ids.map(id => Store.user(id)?.email).filter(Boolean)
             .concat($('#ex-more', body).value.split(/[,;\s]+/).filter(s => s.includes('@')));
-          if (!emails.length && !(await confirmBox('Aucun destinataire choisi. Ouvrir l\'e-mail quand même ?', 'Ouvrir'))) return;
+          if (!emails.length && !(await confirmBox('No recipient selected. Open the e-mail anyway?', 'Open'))) return;
           this.mailto(emails, subject || doc.title, this.toText(doc));
         }
-      } catch (e) { console.error(e); toast('Erreur : ' + e.message, 'err'); }
+      } catch (e) { console.error(e); toast('Error: ' + e.message, 'err'); }
       finally { b.disabled = false; }
     });
-  },
-
-  /* ---------- Agenda .ics (rappels dans Google Agenda / Outlook) ---------- */
-  ics(fiches) {
-    const e = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-    const dt = iso => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LCC Staff//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-    fiches.filter(f => f.echeance).forEach(f => {
-      const d = f.echeance.replace(/-/g, '');
-      const d2 = addDays(f.echeance, 1).replace(/-/g, '');
-      L.push('BEGIN:VEVENT', 'UID:' + f.id + '@lcc-staff', 'DTSTAMP:' + dt(nowISO()), 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + d2,
-        'SUMMARY:' + e(`[P${f.priorite}] ${f.num} ${f.titre}`),
-        'DESCRIPTION:' + e((f.description || '') + '\nResponsable : ' + Store.contactLabel(f.responsable) + (f.lieu ? '\nLieu : ' + lieuText(f.lieu) : '')),
-        f.lieu ? 'LOCATION:' + e(lieuText(f.lieu)) : '');
-      (f.rappels || []).filter(r => !r.fait).forEach(r => L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(f.titre), 'TRIGGER;VALUE=DATE-TIME:' + dt(r.date), 'END:VALARM'));
-      L.push('END:VEVENT');
-    });
-    L.push('END:VCALENDAR');
-    return new Blob([L.filter(Boolean).join('\r\n')], { type: 'text/calendar' });
   }
 };
 

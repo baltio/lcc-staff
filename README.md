@@ -1,8 +1,9 @@
-﻿# LCC Staff
+﻿# LCC Maintenance — Le Commandant Charcot
 
-Suivi des problèmes, défauts et améliorations repérés pendant les rondes — application web hors ligne (Chrome Android et PC).
+Signalement et suivi des jobs de maintenance à bord — application web hors ligne (Chrome Android et PC), interface anglais / français.
 
 **Ouvrir l'application : https://baltio.github.io/lcc-staff/** puis menu Chrome ⋮ › *Installer* / *Ajouter à l'écran d'accueil*.
 
-- Connexion « Se connecter avec Google » : chaque utilisateur garde ses fiches dans **son propre** Google Drive (dossier *LCC Staff*).
-- Le plan du navire (navire.lccpack, 4,6 Mo) se télécharge automatiquement au premier lancement, puis reste disponible hors ligne.
+- Chaque appareil est autorisé par un lien d'invitation donné par un manager ; chacun se connecte avec son profil et son PIN.
+- Les données sont rangées sur le Google Drive du navire, via un relais Apps Script ; aucune donnée n'est publiée ici.
+- Le plan du navire (navire.lccpack) se télécharge automatiquement au premier lancement, puis reste disponible hors ligne.

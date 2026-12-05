@@ -1,0 +1,361 @@
+/* Job: detail, create / edit, complete, on hold, comments, photos */
+'use strict';
+
+const JobView = {};
+
+/* ---------- Photos ---------- */
+async function addPhotos(capture) {
+  const files = await pickFiles({ accept: 'image/*', multiple: !capture, capture: capture ? 'environment' : null });
+  const out = [];
+  for (const f of files) {
+    try {
+      const blob = await compressImage(f);
+      const id = await Blobs.add(blob, 'photo_' + todayISO() + '.jpg');
+      out.push({ id: uid('p'), blob: id, annotated: null, caption: '', date: nowISO() });
+    } catch (e) { toast('Unreadable photo: ' + f.name, 'err'); }
+  }
+  return out;
+}
+async function annotatePhoto(p) {
+  const src = await Blobs.get(p.annotated || p.blob);
+  if (!src) { toast('Photo not available', 'err'); return false; }
+  const out = await Annotator.open(src);
+  if (!out) return false;
+  p.annotated = await Blobs.add(out, 'photo_annotated_' + todayISO() + '.jpg');
+  return true;
+}
+/* Viewer: returns 'annotate' | 'delete' | 'caption' | null */
+function photoViewer(p, { editable = true } = {}) {
+  return new Promise(res => {
+    let choice = null;
+    const body = el(`<div><div style="text-align:center;background:#111;border-radius:10px;padding:4px"><img data-blob="${p.annotated || p.blob}" style="max-width:100%;max-height:62vh;border-radius:6px" alt=""></div>
+      ${p.caption ? `<p class="prewrap" translate="no">${esc(p.caption)}</p>` : ''}<p class="muted small">${fmtDateTime(p.date)}${p.annotated ? ' — annotated' : ''}</p>
+      ${p.annotated ? '<button class="btn sm" id="pv-orig">Show original</button>' : ''}</div>`);
+    const acts = [{ label: 'Close' }];
+    if (editable) {
+      acts.unshift({ label: '🗑 Delete', cls: 'danger', onClick: () => { choice = 'delete'; } });
+      acts.push({ label: '✎ Caption', onClick: () => { choice = 'caption'; } });
+      acts.push({ label: '➚ Annotate', cls: 'primary', onClick: () => { choice = 'annotate'; } });
+    }
+    openModal({ body, actions: acts, cls: 'wide', onClose: () => res(choice) });
+    Blobs.hydrate(body);
+    const o = $('#pv-orig', body);
+    if (o) o.onclick = async () => { const img = $('img', body); const orig = o.dataset.o === '1'; img.src = await Blobs.url(orig ? p.annotated : p.blob); o.dataset.o = orig ? '0' : '1'; o.textContent = orig ? 'Show original' : 'Show annotated'; };
+  });
+}
+async function handlePhotoAction(p, action, onChange) {
+  if (action === 'annotate') { if (await annotatePhoto(p)) onChange('Photo annotated'); }
+  else if (action === 'caption') { const t = await promptBox('Photo caption', p.caption, { multiline: true }); if (t != null) { p.caption = t; onChange('Photo caption changed'); } }
+  else if (action === 'delete') { if (await confirmBox('Delete this photo?', 'Delete', true)) { p.deleted = true; onChange('Photo deleted'); } }
+}
+function galleryHTML(photos, editable) {
+  const ph = (photos || []).filter(p => !p.deleted);
+  return `<div class="gallery">${ph.map(p => `<div class="ph" data-pid="${p.id}"><img data-blob="${p.annotated || p.blob}" alt="">${p.annotated ? '<span class="tag">annotated</span>' : ''}</div>`).join('')}
+    ${editable ? `<button type="button" class="ph add" data-add="cam"><b>📷</b>Camera</button><button type="button" class="ph add" data-add="gal"><b>🖼</b>Gallery</button>` : ''}</div>`;
+}
+function choosePhotoSource() {
+  return new Promise(r => {
+    let c = null;
+    const m = openModal({ title: 'Add a photo', body: '<div class="btn-row"><button class="btn primary" data-c="cam">📷 Take a photo</button><button class="btn" data-c="gal">🖼 From the gallery</button></div>', actions: [{ label: 'Cancel' }], onClose: () => r(c) });
+    $$('[data-c]', m.el).forEach(b => b.onclick = () => { c = b.dataset.c; m.close(); });
+  });
+}
+
+/* ---------- Detail ---------- */
+JobView.detail = (id, container) => {
+  const j = Store.job(id);
+  const inPane = !!container;
+  container = container || $('#view');
+  if (!j || (!Store.visibleJobs().includes(j) && !(j.deleted && Auth.isManager()))) { container.innerHTML = emptyState('Job not found.', '<a class="btn" href="#/jobs">Back to the jobs</a>'); return; }
+  if (Store.markSeen(j)) toast('Job seen: status set to “In progress”', 'ok');
+  if (!inPane) App.setTitle(j.num);
+  const mgr = Auth.isManager();
+  const work = Store.can('work', j);
+  const active = Store.isActive(j);
+  const photos = (j.photos || []).filter(p => !p.deleted);
+  const c = j.completion;
+  container.innerHTML = `
+    ${inPane ? '' : '<p style="margin:0 0 .4rem"><a href="#/jobs" class="small">‹ Jobs</a></p>'}
+    <div class="card job-card pr-${prioKey(j)}">
+      <div class="job-band"><span>${esc(j.num)}</span>${statusBadge(j.status)}${dueBadge(j)}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${j.deleted ? '<span class="badge late">DELETED</span>' : ''}</div>
+      <h1 class="job-title">${j.title ? ut(j.title) : '(no title)'}</h1>
+      <dl class="kv">
+        <dt>Person in charge</dt><dd>${j.trade ? funcIcon(j.trade) + ' ' + esc(funcLabel(j.trade)) : '<span class="muted">Not assigned</span>'}</dd>
+        <dt>Priority</dt><dd>${prioBadge(j)} <span class="muted small">${jobCat(j) ? esc(PRIOS[jobCat(j)].long) : ''}</span></dd>
+        ${j.pax ? `<dt>Passenger</dt><dd>👤 ${ut(j.pax.name || '—')}${j.pax.cabin ? ' · ' + I18n.tr('cabin') + ' ' + esc(j.pax.cabin) : ''}${j.pax.lang ? ` <span class="badge">🗣 ${esc(j.pax.lang)}</span>` : ''}</dd>` : ''}
+        <dt>Type</dt><dd>${TYPES[jobType(j)].ico} ${TYPES[jobType(j)].label}</dd>
+      </dl>
+      ${photos.length ? `<div class="mt">${galleryHTML(j.photos, false)}</div>` : ''}
+      <h3>Description</h3><p class="prewrap" translate="no">${esc(j.description) || '<span class="muted">—</span>'}</p>
+      <h3>Location</h3>${j.loc ? `<p><b translate="no">${esc(j.loc.zoneName || '')}</b> <span class="muted small">${DECK_LABEL(j.loc.deck)}${j.loc.mvz ? ' · MVZ ' + j.loc.mvz : ''}</span>${j.loc.precision ? `<br>${esc(j.loc.precision)}` : ''}</p>${j.loc.x != null ? '<img class="minimap" id="d-map" alt="">' : ''}` : '<p class="muted">Not located.</p>'}
+      <dl class="kv mt">
+        <dt>Reported by</dt><dd>${ut(j.reporter || Store.userName(j.createdBy))} — ${fmtDateTime(j.reportedAt)}</dd>
+        <dt>Created by</dt><dd>${avatarHTML(Store.user(j.createdBy), 'xs')} ${esc(Store.userLabel(j.createdBy))}</dd>
+        <dt>Due</dt><dd>${DUES[j.due] ? DUES[j.due].label + ' → ' : ''}${fmtDate(j.dueDate)}</dd>
+        <dt>Technician(s)</dt><dd>${(j.assignees || []).length ? j.assignees.map(x => esc(Store.userLabel(x))).join('<br>') : `<span class="muted">${j.trade ? 'Any ' + esc(funcLabel(j.trade)) : '—'}</span>`}</dd>
+      </dl>
+    </div>
+    <div class="card"><div class="btn-row">
+      ${active && work && j.status === 'created' ? '<button class="btn primary" data-a="start">▶ Start</button>' : ''}
+      ${active && work && j.status === 'on_hold' ? '<button class="btn primary" data-a="resume">▶ Resume</button>' : ''}
+      ${active && (work || mgr) ? '<button class="btn ok" data-a="complete">✔ Complete</button>' : ''}
+      ${active && (work || mgr) ? `<button class="btn" data-a="hold">⏸ ${j.status === 'on_hold' ? 'Update hold' : 'Put on hold'}</button>` : ''}
+      ${mgr && Store.toVerify(j) ? '<button class="btn ok" data-a="verify">✔ Mark as checked</button>' : ''}
+      ${!active && !j.deleted && (mgr || work) ? '<button class="btn" data-a="reopen">↺ Reopen</button>' : ''}
+      <button class="btn" data-a="comment">💬 Comment</button>
+      <button class="btn" data-a="photo">📷 Photo</button>
+      ${mgr ? '<button class="btn" data-a="assign">👤 Assign</button>' : ''}
+      ${Store.can('edit', j) ? `<a class="btn" href="#/edit/${j.id}">✎ Edit</a>` : ''}
+      ${mgr ? '<button class="btn" data-a="send">🖨 Export / send</button>' : ''}
+      ${mgr ? (j.deleted ? '<button class="btn" data-a="restore">↺ Restore</button>' : '<button class="btn danger" data-a="delete">🗑</button>') : ''}
+    </div></div>
+    ${j.status === 'on_hold' && j.hold ? `<div class="card hold-card"><h2>⏸ On hold</h2><dl class="kv"><dt>Reason</dt><dd>${esc(j.hold.reason)}</dd>${j.hold.details ? `<dt>Details</dt><dd class="prewrap" translate="no">${esc(j.hold.details)}</dd>` : ''}${j.hold.part ? `<dt>Spare part</dt><dd>${esc([j.hold.part.designation, j.hold.part.supplier, j.hold.part.order && 'order ' + j.hold.part.order].filter(Boolean).join(' — '))}</dd>` : ''}${j.hold.eta ? `<dt>Expected</dt><dd>${fmtDate(j.hold.eta)}${Store.isHoldLate(j) ? ' <span class="badge late">late</span>' : ''}</dd>` : ''}<dt>Since</dt><dd>${fmtDateTime(j.hold.since)} — ${esc(Store.userName(j.hold.by))}</dd></dl></div>` : ''}
+    ${c ? `<div class="card done-card"><h2>✔ Completed</h2><dl class="kv"><dt>On</dt><dd>${fmtDateTime(c.date)}</dd><dt>By</dt><dd>${esc(Store.userLabel(c.by))}</dd>${c.parts ? `<dt>Parts used</dt><dd>${esc(c.parts)}</dd>` : ''}${j.verified ? `<dt>Checked</dt><dd>${fmtDateTime(j.verified.date)} — ${esc(Store.userName(j.verified.by))}${j.verified.note ? '<br>' + esc(j.verified.note) : ''}</dd>` : ''}</dl><h3>Work done</h3><p class="prewrap" translate="no">${esc(c.work || '—')}</p>${c.photo ? `<img data-blob="${c.photo}" class="after-ph" alt="After">` : ''}</div>` : ''}
+    <div class="card"><h2>History</h2><ul class="journal">${j.journal.slice().reverse().map(e => `<li><span class="dot ${e.type}"></span><div><div class="when">${fmtDateTime(e.date)} · ${esc(e.author || '')}</div><div class="txt">${esc(e.text)}</div>${e.photo ? `<img data-blob="${e.photo}" alt="">` : ''}</div></li>`).join('')}</ul></div>`;
+  const C = container;
+  const rerender = () => { if (inPane) { JobView.detail(id, container); const card = $(`#flist .fcard[data-id="${id}"]`); if (card) card.outerHTML = jobCard(Store.job(id), true); } else App.render(); };
+  Blobs.hydrate(C);
+  if (j.loc && j.loc.x != null) planSnapshot(j.loc, { w: 900, h: 340 }).then(src => { const m = $('#d-map', C); if (m && !src) m.hidden = true; if (m && src) { m.src = src; m.onclick = () => { App.planDeck = j.loc.deck; App.go('#/plan?deck=' + j.loc.deck); }; } });
+  $$('.gallery .ph[data-pid]', C).forEach(d => d.onclick = async () => {
+    const p = j.photos.find(x => x.id === d.dataset.pid);
+    const a = await photoViewer(p, { editable: mgr || p.by === Auth.user.id || j.createdBy === Auth.user.id });
+    await handlePhotoAction(p, a, txt => { j.updatedAt = nowISO(); j.journal.push(Store.entry('edit', txt)); Store.save(); rerender(); });
+  });
+  const act = {
+    start: () => { Store.setStatus(id, 'in_progress'); rerender(); },
+    resume: () => { Store.setStatus(id, 'in_progress', 'Work resumed'); rerender(); },
+    complete: () => JobView.completeDialog(id, rerender),
+    hold: () => JobView.holdDialog(id, rerender),
+    verify: async () => { const n = await promptBox('Checked — note (optional)', '', { multiline: true }); if (n != null) { Store.verify(id, n.trim()); toast('Marked as checked', 'ok'); rerender(); } },
+    reopen: async () => { const r = await promptBox('Reason for reopening', '', { multiline: true }); if (r == null) return; if (!r.trim()) { toast('Please give a reason.', 'err'); return; } Store.reopen(id, r.trim()); rerender(); },
+    comment: () => JobView.commentDialog(id, rerender),
+    photo: async () => {
+      const src = await choosePhotoSource(); if (!src) return;
+      const ph = await addPhotos(src === 'cam'); if (!ph.length) return;
+      ph.forEach(p => p.by = Auth.user.id);
+      j.photos.push(...ph); j.updatedAt = nowISO();
+      j.journal.push(Store.entry('edit', ph.length + ' photo(s) added'));
+      Store.save(); rerender();
+    },
+    assign: () => JobView.assignDialog(id, rerender),
+    send: () => Exporter.dialog(() => Reports.jobDoc(j), { title: 'Export / send ' + j.num, to: (j.assignees || []).slice(), subject: `[${j.num}] ${prioText(j)} — ${j.title}` }),
+    delete: async () => { if (await confirmBox('Delete this job? A manager can restore it (Jobs › Deleted).', 'Delete', true)) { Store.softDelete(id, true); App.selected = null; App.go('#/jobs'); } },
+    restore: () => { Store.softDelete(id, false); rerender(); }
+  };
+  $$('[data-a]', C).forEach(b => b.onclick = () => act[b.dataset.a]());
+};
+
+/* ---------- Dialogs ---------- */
+JobView.completeDialog = (id, done) => {
+  const j = Store.job(id);
+  let photo = null;
+  const body = el(`<div>
+    <label class="f">Work done *</label><textarea id="cp-w" placeholder="What was done, parts replaced, tests…"></textarea>
+    <label class="f">Parts used</label><input type="text" id="cp-p" placeholder="e.g. 1 × tap cartridge, 2 m cable…">
+    <div class="row mt"><button type="button" class="btn sm" id="cp-ph">📷 “After” photo</button><span id="cp-phs" class="muted small"></span></div>
+  </div>`);
+  attachMic($('#cp-w', body));
+  $('#cp-ph', body).onclick = async () => { const p = await addPhotos(true); if (p[0]) { photo = p[0].blob; $('#cp-phs', body).textContent = '✓ photo added'; } };
+  openModal({ title: 'Complete ' + j.num, body, actions: [{ label: 'Cancel' }, { label: '✔ Complete', cls: 'ok', onClick: () => {
+    const w = $('#cp-w', body).value.trim();
+    if (!w) { toast('Describe briefly the work done.', 'err'); return false; }
+    Store.complete(id, { work: w, parts: $('#cp-p', body).value.trim(), photo });
+    toast('Job completed', 'ok');
+    done && done();
+  } }] });
+};
+/* On hold: a reason is mandatory */
+JobView.holdDialog = (id, done) => {
+  const j = Store.job(id);
+  const h = (j.status === 'on_hold' && j.hold) || {};
+  const part = h.part || {};
+  const body = el(`<div>
+    <label class="f">Reason *</label>
+    <select id="hd-r"><option value="">— choose —</option>${HOLD_REASONS.map(r => `<option ${h.reason === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+    <label class="f">Justification *</label><textarea id="hd-d" placeholder="Why the job cannot go on, what is needed…">${esc(h.details || '')}</textarea>
+    <div id="hd-part" ${h.reason === HOLD_REASONS[0] ? '' : 'hidden'}>
+      <label class="f">Spare part</label><input type="text" id="hd-pd" value="${esc(part.designation || '')}" placeholder="Designation">
+      <div class="grid grid-2"><div><label class="f">Supplier</label><input type="text" id="hd-ps" value="${esc(part.supplier || '')}"></div><div><label class="f">Order / requisition no.</label><input type="text" id="hd-po" value="${esc(part.order || '')}"></div></div>
+    </div>
+    <label class="f">Expected date (optional)</label><input type="date" id="hd-e" value="${esc(h.eta || '')}">
+  </div>`);
+  attachMic($('#hd-d', body));
+  $('#hd-r', body).onchange = e => { $('#hd-part', body).hidden = e.target.value !== HOLD_REASONS[0]; };
+  openModal({ title: '⏸ Put on hold — ' + j.num, body, actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'primary', onClick: () => {
+    const r = $('#hd-r', body).value, d = $('#hd-d', body).value.trim();
+    if (!r) { toast('Choose a reason.', 'err'); return false; }
+    if (!d) { toast('A justification is mandatory.', 'err'); $('#hd-d', body).focus(); return false; }
+    const p = r === HOLD_REASONS[0] ? { designation: $('#hd-pd', body).value.trim(), supplier: $('#hd-ps', body).value.trim(), order: $('#hd-po', body).value.trim() } : null;
+    Store.putOnHold(id, { reason: r, details: d, part: p, eta: $('#hd-e', body).value });
+    done && done();
+  } }] });
+};
+JobView.commentDialog = (id, done) => {
+  const j = Store.job(id);
+  let photo = null;
+  const body = el(`<div><label class="f">Comment</label><textarea id="cm-t" placeholder="Information, progress, question…"></textarea>
+    <div class="row mt"><button type="button" class="btn sm" id="cm-ph">📷 Attach a photo</button><span id="cm-phs" class="muted small"></span></div></div>`);
+  attachMic($('#cm-t', body));
+  $('#cm-ph', body).onclick = async () => { const p = await addPhotos(true); if (p[0]) { photo = p[0].blob; $('#cm-phs', body).textContent = '✓ photo attached'; } };
+  openModal({ title: 'Comment — ' + j.num, body, actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'primary', onClick: () => {
+    const t = $('#cm-t', body).value.trim();
+    if (!t && !photo) return false;
+    Store.comment(id, t || '(photo)', photo);
+    done && done();
+  } }] });
+};
+JobView.assignDialog = (id, done) => {
+  const j = Store.job(id);
+  let trade = j.trade, sel = new Set(j.assignees || []);
+  const body = el(`<div><label class="f">Person in charge</label><div class="chips" id="as-t"></div><label class="f">Technician(s)</label><div class="chips" id="as-u"></div><p class="small muted">No technician selected: every ${'<span id="as-tl"></span>'} sees the job as theirs.</p></div>`);
+  const draw = () => {
+    $('#as-t', body).innerHTML = TRADES.map(t => `<button type="button" class="chip ${trade === t ? 'on' : ''}" data-t="${t}">${funcIcon(t)} ${funcLabel(t)}</button>`).join('');
+    const techs = Store.techniciansOf(trade || null);
+    $('#as-u', body).innerHTML = techs.map(u => `<button type="button" class="chip ${sel.has(u.id) ? 'on' : ''}" data-u="${u.id}">${esc(u.name)}</button>`).join('') || '<span class="muted small">No technician profile for this function yet (Crew).</span>';
+    $('#as-tl', body).textContent = trade ? funcLabel(trade) : 'technician of the function';
+    $$('[data-t]', body).forEach(b => b.onclick = () => { trade = trade === b.dataset.t ? '' : b.dataset.t; sel = new Set([...sel].filter(x => !trade || (Store.user(x) || {}).func === trade)); draw(); });
+    $$('[data-u]', body).forEach(b => b.onclick = () => { sel.has(b.dataset.u) ? sel.delete(b.dataset.u) : sel.add(b.dataset.u); draw(); });
+  };
+  draw();
+  openModal({ title: 'Assign ' + j.num, body, actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'primary', onClick: () => { Store.updateJob(id, { trade, assignees: [...sel] }); done && done(); } }] });
+};
+
+/* ---------- Create / edit (fields in the order of the job sheet) ---------- */
+JobView.edit = (id) => {
+  const isNew = !id;
+  const src = isNew ? null : Store.job(id);
+  if (!isNew && (!src || !Store.can('edit', src))) { $('#view').innerHTML = emptyState('This job cannot be edited.'); return; }
+  if (isNew && !Store.can('create')) { App.go('#/home', true); return; }
+  App.setTitle(isNew ? 'New job' : 'Edit ' + src.num);
+  const prof = Auth.profile();
+  const D = isNew ? Object.assign({ title: '', trade: prof === 'technician' ? Auth.user.func : '', assignees: [], cat: '', priority: 'low', type: 'problem', photos: [], description: '', loc: null, reportedAt: nowISO(), reporter: '', pax: null, due: 'd3', dueDate: null }, App.prefill || {}) : clone(src);
+  D.cat = jobCat(D); D.priority = jobLevel(D); D.type = jobType(D);
+  App.prefill = null;
+  if (!D.dueDate) D.dueDate = Store.dueDate(D.reportedAt, D.due);
+  const canAssign = prof !== 'service';
+  App.dirtyForm = true;
+  $('#view').innerHTML = `
+    <form id="fe" class="card" autocomplete="off" onsubmit="return false">
+      <h1 style="margin-top:0">${isNew ? (prof === 'service' ? 'Report a problem' : 'New job') : 'Edit ' + esc(src.num)}</h1>
+      <label class="f" for="fe-title">Title *</label>
+      <div class="with-mic"><input type="text" id="fe-title" value="${esc(D.title)}" placeholder="e.g. Leak under washbasin cabin 412" maxlength="140"></div>
+      <label class="f">Person in charge</label>
+      <div class="chips" id="fe-trade"><button type="button" class="chip ${!D.trade ? 'on' : ''}" data-v="">❔ Don't know</button>${TRADES.map(t => `<button type="button" class="chip ${D.trade === t ? 'on' : ''}" data-v="${t}">${funcIcon(t)} ${funcLabel(t)}</button>`).join('')}</div>
+      <label class="f">Category *</label>
+      <div class="chips" id="fe-cat">${CATS.map(k => `<button type="button" class="chip prc pr-${k} ${D.cat === k ? 'on' : ''}" data-v="${k}" title="${esc(PRIOS[k].long)}">${PRIOS[k].label}</button>`).join('')}</div>
+      <label class="f">Priority <span class="muted small">(optional — Low by default)</span></label>
+      <div class="chips" id="fe-prio">${LEVELS.map(k => `<button type="button" class="chip prc pr-${k} ${D.priority === k ? 'on' : ''}" data-v="${k}" title="${esc(PRIOS[k].long)}">${PRIOS[k].label}</button>`).join('')}</div>
+      <div id="fe-pax" class="pax-box" ${D.cat === 'pax' || D.pax ? '' : 'hidden'}>
+        <div class="grid grid-2"><div><label class="f" for="fe-pxn">Passenger name</label><input type="text" id="fe-pxn" value="${esc(D.pax ? D.pax.name : '')}" placeholder="Mr / Mrs …"></div>
+        <div><label class="f" for="fe-pxc">Cabin</label><input type="text" id="fe-pxc" value="${esc(D.pax ? D.pax.cabin : '')}" placeholder="e.g. 412"></div></div>
+        <label class="f" for="fe-pxl">Language spoken</label><input type="text" id="fe-pxl" list="fe-pxll" value="${esc(D.pax ? D.pax.lang : '')}" placeholder="e.g. German"><datalist id="fe-pxll">${PAX_LANGS.map(l => `<option value="${l}">`).join('')}</datalist>
+        <div class="chips" style="margin-top:.4rem">${PAX_LANGS.slice(0, 6).map(l => `<button type="button" class="chip" data-lang="${l}">${l}</button>`).join('')}</div>
+      </div>
+      <label class="f">Type</label>
+      <div class="chips" id="fe-type">${Object.entries(TYPES).map(([k, t]) => `<button type="button" class="chip ${D.type === k ? 'on' : ''}" data-v="${k}">${t.ico} ${t.label}</button>`).join('')}</div>
+      <label class="f">Photos</label>
+      <div id="fe-photos"></div>
+      <label class="f" for="fe-desc">Description</label>
+      <div class="with-mic"><textarea id="fe-desc" placeholder="What is wrong, since when, risks…">${esc(D.description)}</textarea></div>
+      <label class="f">Location</label>
+      <div id="fe-loc"></div>
+      <div class="grid grid-2">
+        <div><label class="f" for="fe-rpb">Reported by</label><input type="text" id="fe-rpb" list="fe-rpbl" value="${esc(D.reporter || '')}" placeholder="Who saw the problem? (empty = you)"><datalist id="fe-rpbl">${Store.users().map(u => `<option value="${esc(u.name)}">${esc(funcLabel(u.func))}</option>`).join('')}${REPORTERS.map(r => `<option value="${I18n.tr(r)}">`).join('')}</datalist>
+          <div class="chips" id="fe-rpq" style="margin-top:.4rem"><button type="button" class="chip" data-r="${esc(Auth.user.name)}">🙋 Me</button>${REPORTERS.map(r => `<button type="button" class="chip" data-r="${I18n.tr(r)}">${r}</button>`).join('')}</div>
+          <label class="f" for="fe-rep">Report date</label><input type="date" id="fe-rep" value="${D.reportedAt.slice(0, 10)}"></div>
+        <div><label class="f">Due</label><div class="chips" id="fe-due">${Object.entries(DUES).map(([k, d]) => `<button type="button" class="chip ${D.due === k ? 'on' : ''}" data-v="${k}">${d.label}</button>`).join('')}</div>
+          <div class="row" style="margin-top:.4rem"><span class="small muted">Due date</span><input type="date" id="fe-dd" value="${D.dueDate}" style="width:auto"></div></div>
+      </div>
+      ${canAssign ? `<label class="f">Technician(s)</label><div class="chips" id="fe-tech"></div>` : ''}
+      <div class="form-actions"><button type="button" class="btn" id="fe-cancel">Cancel</button><button type="button" class="btn primary" id="fe-save">💾 Save</button></div>
+    </form>`;
+  ['#fe-title', '#fe-desc'].forEach(s => attachMic($(s)));
+  const single = (sel, key, after) => $$(sel + ' .chip').forEach(c => c.onclick = () => { D[key] = c.dataset.v; $$(sel + ' .chip').forEach(x => x.classList.toggle('on', x === c)); after && after(); });
+  const setDue = () => { if (D.due !== 'custom') { D.dueDate = Store.dueDate($('#fe-rep').value || todayISO(), D.due); $('#fe-dd').value = D.dueDate; } };
+  single('#fe-trade', 'trade', () => { D.assignees = D.assignees.filter(x => !D.trade || (Store.user(x) || {}).func === D.trade); drawTech(); });
+  single('#fe-prio', 'priority');
+  single('#fe-cat', 'cat', () => { $('#fe-pax').hidden = D.cat !== 'pax' && !paxVal(); if (isNew && D.cat === 'hzd' && D.due !== 'asap' && D.due !== 'custom') $('#fe-due .chip[data-v=asap]').click(); });
+  single('#fe-type', 'type');
+  $$('#fe-rpq .chip').forEach(c => c.onclick = () => { $('#fe-rpb').value = c.dataset.r; });
+  single('#fe-due', 'due', setDue);
+  $('#fe-rep').onchange = setDue;
+  const paxVal = () => { const p = { name: $('#fe-pxn').value.trim(), cabin: $('#fe-pxc').value.trim(), lang: $('#fe-pxl').value.trim() }; return p.name || p.cabin || p.lang ? p : null; };
+  $$('[data-lang]').forEach(b => b.onclick = () => { $('#fe-pxl').value = b.dataset.lang; });
+  $('#fe-dd').onchange = e => { D.dueDate = e.target.value; D.due = 'custom'; $$('#fe-due .chip').forEach(x => x.classList.remove('on')); };
+  const drawTech = () => {
+    const box = $('#fe-tech'); if (!box) return;
+    const techs = Store.techniciansOf(D.trade || null);
+    box.innerHTML = techs.map(u => `<button type="button" class="chip ${D.assignees.includes(u.id) ? 'on' : ''}" data-u="${u.id}">${avatarHTML(u, 'xs')} ${esc(u.name)}</button>`).join('') || `<span class="muted small">${D.trade ? 'No ' + esc(funcLabel(D.trade)) + ' profile yet.' : 'Choose the person in charge first.'}</span>`;
+    $$('[data-u]', box).forEach(b => b.onclick = () => { const u = b.dataset.u; D.assignees = D.assignees.includes(u) ? D.assignees.filter(x => x !== u) : D.assignees.concat(u); b.classList.toggle('on'); });
+  };
+  const drawPhotos = () => {
+    $('#fe-photos').innerHTML = galleryHTML(D.photos, true);
+    Blobs.hydrate($('#fe-photos'));
+    $$('#fe-photos [data-add]').forEach(b => b.onclick = async () => {
+      const ph = await addPhotos(b.dataset.add === 'cam');
+      ph.forEach(p => p.by = Auth.user.id);
+      D.photos.push(...ph); drawPhotos();
+      if (ph.length === 1 && Settings.get('annotPrompt', true) && await confirmBox('Annotate the photo now (arrow, circle, text)?', 'Annotate')) { await annotatePhoto(ph[0]); drawPhotos(); }
+    });
+    $$('#fe-photos .ph[data-pid]').forEach(d => d.onclick = async () => {
+      const p = D.photos.find(x => x.id === d.dataset.pid);
+      await handlePhotoAction(p, await photoViewer(p), () => {});
+      if (p.deleted && !(src && src.photos.some(x => x.id === p.id))) D.photos = D.photos.filter(x => x.id !== p.id);
+      drawPhotos();
+    });
+  };
+  const drawLoc = async () => {
+    const L = D.loc;
+    if (!Pack.available() && !(L && L.deck)) {
+      $('#fe-loc').innerHTML = `<input type="text" id="fe-loc-txt" value="${esc(L ? L.zoneName || '' : '')}" placeholder="Place (e.g. cabin 412, laundry, deck 6 port side…)">
+        <p class="small muted" style="margin:.3rem 0 0">Ship plan not downloaded yet — <a href="#" id="fe-pack">download it</a>.</p>`;
+      $('#fe-loc-txt').oninput = e => { const v = e.target.value.trim(); D.loc = v ? { zoneName: v, deck: null, x: null, y: null } : null; };
+      $('#fe-pack').onclick = e => { e.preventDefault(); Pack.askImport(() => drawLoc()); };
+      return;
+    }
+    $('#fe-loc').innerHTML = `<div class="lieu-box"><div class="grow">${L ? `📍 <b>${esc(L.zoneName || '')}</b><br><span class="muted small">${DECK_LABEL(L.deck)}${L.mvz ? ' · MVZ ' + L.mvz : ''}</span>` : '<span class="muted">No location</span>'}</div>
+      <button type="button" class="btn sm primary" id="fe-loc-pick">⌖ ${L ? 'Change' : 'Choose on the plan'}</button>${L ? '<button type="button" class="btn sm ghost" id="fe-loc-del" aria-label="Clear">✕</button>' : ''}</div>
+      ${L ? `<input type="text" id="fe-loc-prec" value="${esc(L.precision || '')}" placeholder="Details (port side, near the door…)" style="margin-top:.4rem"><img class="minimap" id="fe-loc-img" style="margin-top:.4rem" alt="">` : ''}`;
+    $('#fe-loc-pick').onclick = () => pickLocation(D.loc).then(l => { if (l) { l.precision = D.loc ? D.loc.precision || '' : ''; D.loc = l; drawLoc(); } });
+    const del = $('#fe-loc-del'); if (del) del.onclick = () => { D.loc = null; drawLoc(); };
+    const pr = $('#fe-loc-prec'); if (pr) pr.oninput = () => { D.loc.precision = pr.value; };
+    if (L && L.x != null) { const s = await planSnapshot(L, { w: 900, h: 300 }); const im = $('#fe-loc-img'); if (im && s) im.src = s; }
+  };
+  drawPhotos(); drawLoc(); drawTech();
+  $('#fe-cancel').onclick = async () => {
+    if (await confirmBox('Discard this form?', 'Discard', true)) { App.dirtyForm = false; history.length > 1 ? history.back() : App.go('#/home'); }
+  };
+  $('#fe-save').onclick = () => {
+    D.title = $('#fe-title').value.trim();
+    D.description = $('#fe-desc').value.trim();
+    const rep = $('#fe-rep').value || todayISO();
+    if (rep !== D.reportedAt.slice(0, 10)) D.reportedAt = new Date(rep + 'T' + new Date().toTimeString().slice(0, 8)).toISOString();
+    D.dueDate = $('#fe-dd').value || Store.dueDate(D.reportedAt, D.due);
+    if (!D.title) {
+      if (D.description) D.title = D.description.split(/[.\n]/)[0].slice(0, 80);
+      else { toast('Give the job a title.', 'err'); $('#fe-title').focus(); return; }
+    }
+    if (!D.cat) { toast('Choose a category: HZD, PAX or Crew.', 'err'); $('#fe-cat').scrollIntoView({ block: 'center' }); return; }
+    D.reporter = $('#fe-rpb').value.trim() || (isNew ? Auth.user.name : D.reporter || Store.userName(D.createdBy));
+    D.pax = paxVal();
+    const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, loc: D.loc, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
+    let j;
+    if (isNew) { j = Store.createJob(fields); toast('Job ' + j.num + ' created', 'ok'); }
+    else { j = Store.updateJob(id, fields); toast('Job saved', 'ok'); }
+    App.dirtyForm = false;
+    App.selected = j.id;
+    App.go('#/job/' + j.id, true);
+  };
+};
+
+/* Choose a location on the plan (dialog) */
+function pickLocation(current) {
+  if (!Pack.available()) { Pack.askImport(() => {}); return Promise.resolve(null); }
+  return new Promise(res => {
+    let sel = current ? clone(current) : null;
+    const box = el('<div></div>');
+    let pv, ok = false;
+    openModal({ title: 'Locate on the plan', body: box, cls: 'wide', onClose: () => { pv && pv.destroy(); if (!ok) res(null); }, actions: [{ label: 'Cancel' }, { label: '✔ OK', cls: 'primary', onClick: () => { if (!sel) { toast('Tap the plan to place the point.', 'err'); return false; } ok = true; res(sel); } }] });
+    pv = new PlanView(box, { mode: 'pick', deck: (current && current.deck) || App.planDeck || 'DK04', selection: sel, onPick: s => { sel = s; App.planDeck = s.deck; } });
+  });
+}

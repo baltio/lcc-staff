@@ -1,62 +1,106 @@
-/* Modèle de données et opérations sur les fiches */
+/* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '1.6.0';
-const DATA_FORMAT = 1;
+const APP_VERSION = '2.0.0';
+const APP_NAME = 'LCC Maintenance';
+const DATA_FORMAT = 2;
 
-const TYPES = {
-  probleme: { label: 'Problème', ico: '⚠' },
-  defaut: { label: 'Défaut', ico: '✖' },
-  amelioration: { label: 'Amélioration / idée', ico: '💡' },
-  modification: { label: 'Modification', ico: '🔧' },
-  controle: { label: 'Contrôle périodique', ico: '↻' }
+/* Profiles: what each user can see and do */
+const PROFILES = {
+  manager: { label: 'Manager', ico: '★' },
+  service: { label: 'Service', ico: '🛎' },
+  technician: { label: 'Technician', ico: '🛠' }
 };
+/* Functions on board → profile + default icon */
+const FUNCTIONS = {
+  staff_captain: { label: 'Staff Captain', profile: 'manager', ico: '⚓' },
+  chief_engineer: { label: 'Chief Engineer', profile: 'manager', ico: '⚙️' },
+  hotel_manager: { label: 'Hotel Manager', profile: 'manager', ico: '🏨' },
+  chief_elec: { label: 'Chief Electrician', profile: 'manager', ico: '⚡' },
+  hotel_engineer: { label: 'Hotel Engineer', profile: 'manager', ico: '🔧' },
+  reception: { label: 'Reception', profile: 'service', ico: '🛎️' },
+  housekeeping: { label: 'Housekeeping', profile: 'service', ico: '🛏️' },
+  restaurant: { label: 'Restaurant Manager', profile: 'service', ico: '🍽️' },
+  spa: { label: 'SPA', profile: 'service', ico: '💆' },
+  bar: { label: 'Bar', profile: 'service', ico: '🍸' },
+  cook: { label: 'Galley (Cook)', profile: 'service', ico: '👨‍🍳' },
+  carpenter: { label: 'Carpenter', profile: 'technician', ico: '🔨' },
+  electrician: { label: 'Electrician', profile: 'technician', ico: '💡' },
+  plumber: { label: 'Plumber', profile: 'technician', ico: '🚰' },
+  electronician: { label: 'Electronician', profile: 'technician', ico: '📡' },
+  reefer: { label: 'Reeferman', profile: 'technician', ico: '❄️' },
+  it: { label: 'IT (Computer officer)', profile: 'technician', ico: '💻' },
+  bosun: { label: 'Bosco', profile: 'technician', ico: '⛓️' },
+  safety: { label: 'Safety Officer', profile: 'technician', ico: '🦺' },
+  osseo: { label: 'OSSEO (Security & Environment Officer)', profile: 'technician', ico: '🛡️' }
+};
+/* starting crew: one profile per function (names personalised later by a manager) */
+const DEFAULT_NAMES = { staff_captain: 'Emerick LE MOUEL', chief_engineer: 'Richard VITO', hotel_manager: 'Jean-Lou RODOT' };
+const TRADES = Object.keys(FUNCTIONS).filter(k => FUNCTIONS[k].profile === 'technician');
+/* Managers see every job, but by default they follow these trades (null = overview of everything).
+   A manager can change it per person in Crew & PINs (user.scope). */
+const MANAGER_SCOPE = {
+  staff_captain: ['carpenter', 'bosun', 'safety', 'osseo'],
+  chief_engineer: ['electrician', 'electronician', 'plumber', 'reefer', 'it'],
+  hotel_manager: null,
+  chief_elec: ['electrician', 'electronician', 'it'],
+  hotel_engineer: ['plumber', 'reefer']
+};
+/* people who report a problem without being a profile of the app */
+const REPORTERS = ['Butler', 'Guest', 'Crew member'];
+
+/* Priorities, most urgent first. The colour (css --pr-<key>) is the colour of the job card. */
 const PRIOS = {
-  1: { label: 'Critique', short: 'P1' },
-  2: { label: 'Haute', short: 'P2' },
-  3: { label: 'Normale', short: 'P3' },
-  4: { label: 'Basse', short: 'P4' }
+  hzd: { label: 'HZD', long: 'Hazard', rank: 0 },
+  pax: { label: 'PAX', long: 'Passenger impact', rank: 1 },
+  crew: { label: 'Crew', long: 'Crew impact', rank: 2 },
+  high: { label: 'High', long: 'High', rank: 3 },
+  medium: { label: 'Medium', long: 'Medium', rank: 4 },
+  low: { label: 'Low', long: 'Low', rank: 5 }
 };
-const STATUTS = {
-  ouvert: { label: 'Ouvert' },
-  encours: { label: 'En cours' },
-  attente: { label: 'En attente' },
-  piece: { label: 'Attente pièce' },
-  resolu: { label: 'Résolu – à vérifier' },
-  cloture: { label: 'Clôturé' }
+const PRIO_KEYS = Object.keys(PRIOS);
+/* Two layers: a category (required: HZD, PAX, Crew) then a level (optional, Low by default). */
+const CATS = ['hzd', 'pax', 'crew'];
+const LEVELS = ['high', 'medium', 'low'];
+const jobCat = j => CATS.includes(j.cat) ? j.cat : CATS.includes(j.priority) ? j.priority : '';
+const jobLevel = j => LEVELS.includes(j.priority) ? j.priority : 'low';
+/* colour key: the category, else the level */
+const prioKey = j => jobCat(j) || jobLevel(j);
+const prioRank = j => (jobCat(j) ? CATS.indexOf(jobCat(j)) : 3) * 10 + LEVELS.indexOf(jobLevel(j));
+const prioText = j => [jobCat(j) && PRIOS[jobCat(j)].label, I18n.tr(PRIOS[jobLevel(j)].label)].filter(Boolean).join(' · ');
+/* Due: days after the report date */
+const DUES = { asap: { label: 'ASAP', days: 0 }, d1: { label: '1 d', days: 1 }, d2: { label: '2 d', days: 2 }, d3: { label: '3 d', days: 3 }, d4: { label: '4 d', days: 4 }, d5: { label: '5 d', days: 5 }, d6: { label: '6 d', days: 6 }, d7: { label: '7 d+', days: 7 } };
+const STATUSES = {
+  created: { label: 'Created' },
+  in_progress: { label: 'In progress' },
+  on_hold: { label: 'On hold' },
+  completed: { label: 'Completed' }
 };
-/* statuts proposés pour une fiche active (dans l'ordre) */
-const STATUT_STEPS = ['ouvert', 'encours', 'attente', 'piece', 'resolu'];
-const ROLES = [
-  ['staff_captain', 'Second Capitaine'],
-  ['first_officer', 'First Officer'],
-  ['safety_officer', 'Safety Officer'],
-  ['security_officer', 'Security Officer'],
-  ['env_officer', 'Environmental Officer'],
-  ['chief_engineer', 'Chef mécanicien'],
-  ['carpenter', 'Carpenter'],
-  ['plumber', 'Plombier'],
-  ['electrician', 'Électricien'],
-  ['eto', 'Électronicien (ETO)'],
-  ['it', 'IT Officer'],
-  ['reefer', 'Reeferman'],
-  ['hotel_manager', 'Hotel Manager'],
-  ['bosun', 'Bosco']
-];
-const REF_TYPES = ['Rapport d\'incident', 'Non-conformité ISM', 'Near-miss', 'Ordre de travail (GMAO)', 'Demande d\'achat', 'Rapport d\'audit / inspection', 'Rapport Sentinel', 'Autre'];
-const DOC_CATS = ['Procédure', 'Rapport', 'Certificat', 'Plan / schéma', 'Devis / facture', 'Photo', 'Manuel', 'Autre'];
+const TYPES = {
+  problem: { label: 'Problem', ico: '⚠' },
+  improvement: { label: 'Improvement', ico: '💡' },
+  modification: { label: 'Modification', ico: '🔧' },
+  patrol: { label: 'Patrol', ico: '🚶' },
+  other: { label: 'Other', ico: '•' }
+};
+/* former types: defect → problem, inspection → patrol */
+const jobType = j => ({ defect: 'problem', inspection: 'patrol' })[j.type] || (TYPES[j.type] ? j.type : 'other');
+/* languages offered for passengers (free text also accepted) */
+const PAX_LANGS = ['English', 'French', 'German', 'Spanish', 'Italian', 'Portuguese', 'Dutch', 'Russian', 'Chinese', 'Japanese', 'Arabic'];
+const HOLD_REASONS = ['Waiting for spare part', 'Waiting for access / cabin occupied', 'Waiting for another trade', 'Waiting for port / shipyard', 'Needs manager decision', 'Other'];
 const DECK_ORDER = ['DKDB', 'DK01', 'DK02', 'DK03', 'DK04', 'DK05', 'DK06', 'DK07', 'DK08', 'DK09', 'DK10'];
-const DECK_LABEL = d => !d ? '' : d === 'DKDB' ? 'Pont 00' : /^DK\d+$/.test(d) ? 'Pont ' + d.slice(2) : d;
-const COLLECTIONS = ['fiches', 'documents', 'contacts', 'releves', 'blobIndex', 'shared'];
+const DECK_LABEL = d => { const w = typeof I18n !== 'undefined' && I18n.lang === 'fr' ? 'Pont ' : 'Deck '; return !d ? '' : d === 'DKDB' ? w + '00' : /^DK\d+$/.test(d) ? w + d.slice(2) : d; };
+const COLLECTIONS = ['jobs', 'users', 'blobIndex', 'shared'];
 
 function emptyData() {
   const d = { format: DATA_FORMAT, rev: 0, updatedAt: nowISO() };
   COLLECTIONS.forEach(c => d[c] = {});
-  const t = '2000-01-01T00:00:00.000Z'; // valeurs par défaut : toujours plus anciennes qu'une saisie réelle
-  ROLES.forEach(([k, label]) => { d.contacts[k] = { id: k, role: k, fonction: label, nom: '', email: '', tel: '', builtin: true, updatedAt: t }; });
-  d.shared.main = { id: 'main', delais: { 1: 1, 2: 7, 3: 30, 4: 90 }, updatedAt: t };
   return d;
 }
+function funcLabel(f) { return (FUNCTIONS[f] || {}).label || f || '—'; }
+function funcShort(f) { return funcLabel(f).split(' (')[0]; }
+function funcIcon(f) { return (FUNCTIONS[f] || {}).ico || '👤'; }
+function profileOf(u) { return u ? ((FUNCTIONS[u.func] || {}).profile || 'service') : null; }
 
 const Store = {
   data: null,
@@ -67,22 +111,18 @@ const Store = {
     let d = await DB.get('data');
     if (!d) d = emptyData();
     COLLECTIONS.forEach(c => { if (!d[c]) d[c] = {}; });
-    if (!d.shared.main) d.shared.main = emptyData().shared.main;
-    ROLES.forEach(([k, label]) => { if (!d.contacts[k]) d.contacts[k] = { id: k, role: k, fonction: label, nom: '', email: '', tel: '', builtin: true, updatedAt: '2000-01-01T00:00:00.000Z' }; });
     this.data = d;
     this.dirty = !!(await DB.get('dirty'));
   },
-  async replace(d) { this.data = d; await DB.set('data', d); this.emit(); },
   save() {
     this.data.updatedAt = nowISO();
     this.dirty = true;
     DB.set('data', this.data);
     DB.set('dirty', true);
     this.emit();
-    if (window.Sync) Sync.schedule();
+    if (typeof Sync !== 'undefined') Sync.schedule();
   },
-  /* Retire toutes les fiches, contacts et pièces jointes de cet appareil (changement de compte).
-     Le fichier navire est conservé. */
+  /* Removes all data from this device (device unlinked). The ship plan is kept. */
   async wipeLocal() {
     this.data = emptyData();
     await DB.set('data', this.data);
@@ -91,232 +131,207 @@ const Store = {
     this.dirty = false;
     for (const k of await DB.blobKeys()) await DB.delBlob(k);
     Blobs.urls.forEach(u => URL.revokeObjectURL(u)); Blobs.urls.clear();
-    ['lcc.folders', 'lcc.dataFile', 'lcc.notified'].forEach(k => localStorage.removeItem(k));
-    ['lastSync', 'lastRev', 'packDriveId', 'userName'].forEach(k => Settings.set(k, null));
+    ['lastSync', 'lastRev'].forEach(k => Settings.set(k, null));
     this.emit();
   },
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
   emit() { this.listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); },
 
-  author() { return Settings.get('userName') || 'Second Capitaine'; },
-  delais() { return this.data.shared.main.delais || { 1: 1, 2: 7, 3: 30, 4: 90 }; },
-
-  /* ---------- Fiches ---------- */
-  fiches({ deleted = false } = {}) {
-    return Object.values(this.data.fiches).filter(f => !!f.deleted === deleted);
+  /* ---------- Users ---------- */
+  users({ all = false } = {}) {
+    const order = Object.keys(FUNCTIONS);
+    return Object.values(this.data.users).filter(u => !u.deleted && (all || u.active !== false))
+      .sort((a, b) => order.indexOf(a.func) - order.indexOf(b.func) || (a.name || '').localeCompare(b.name || ''));
   },
-  fiche(id) { return this.data.fiches[id]; },
+  user(id) { return this.data.users[id]; },
+  userName(id) { const u = this.data.users[id]; return u ? u.name : (id ? '(unknown)' : '—'); },
+  userLabel(id) { const u = this.data.users[id]; if (!u) return '—'; const f = funcLabel(u.func); return !u.name || u.name === f || f.startsWith(u.name) ? f : u.name + ' — ' + f; },
+  saveUser(u) {
+    const t = nowISO();
+    if (!u.id) { u.id = uid('u'); u.createdAt = t; }
+    u.updatedAt = t;
+    this.data.users[u.id] = Object.assign({ name: '', func: 'reception', icon: '', photo: '', email: '', active: true }, u);
+    this.save();
+    return this.data.users[u.id];
+  },
+  techniciansOf(trade) { return this.users().filter(u => profileOf(u) === 'technician' && (!trade || u.func === trade)); },
+
+  /* ---------- Jobs ---------- */
+  jobs({ deleted = false } = {}) { return Object.values(this.data.jobs).filter(j => !!j.deleted === deleted); },
+  job(id) { return this.data.jobs[id]; },
   nextNum() {
     const yy = String(new Date().getFullYear()).slice(2);
     let max = 0;
-    Object.values(this.data.fiches).forEach(f => {
-      const m = /^F(\d\d)-(\d+)$/.exec(f.num || '');
+    Object.values(this.data.jobs).forEach(j => {
+      const m = /^J(\d\d)-(\d+)$/.exec(j.num || '');
       if (m && m[1] === yy) max = Math.max(max, +m[2]);
     });
-    return 'F' + yy + '-' + String(max + 1).padStart(3, '0');
+    return 'J' + yy + '-' + String(max + 1).padStart(3, '0');
   },
-  journalEntry(type, texte, extra = {}) {
-    return Object.assign({ id: uid('j'), date: nowISO(), auteur: this.author(), type, texte }, extra);
+  entry(type, text, extra = {}) {
+    const u = Auth.user;
+    return Object.assign({ id: uid('j'), date: nowISO(), by: u ? u.id : '', author: u ? u.name : '', type, text }, extra);
   },
-  createFiche(obj, { silent = false, journalText } = {}) {
+  dueDate(reportedAt, due) { return addDays((reportedAt || todayISO()).slice(0, 10), (DUES[due] || DUES.d7).days); },
+  createJob(obj, { silent = false, journalText } = {}) {
     const t = nowISO();
-    const f = Object.assign({
-      id: uid('f'), num: this.nextNum(), type: 'probleme', titre: '', description: '', priorite: 3, statut: 'ouvert',
-      echeance: addDays(todayISO(), this.delais()[3]), rappels: [], responsable: '', interlocuteurs: [],
-      lieu: null, photos: [], docs: [], refs: [], liees: [], consignes: '', recurrence: null, serieId: null,
-      journal: [], cloture: null, deleted: false, createdAt: t, createdBy: this.author()
+    const j = Object.assign({
+      id: uid('job'), num: this.nextNum(), title: '', trade: '', assignees: [], cat: '', priority: 'low', type: 'problem',
+      photos: [], description: '', loc: null, reportedAt: t, createdBy: Auth.user ? Auth.user.id : '', reporter: Auth.user ? Auth.user.name : '', pax: null,
+      due: 'd3', dueDate: null, status: 'created', hold: null, completion: null, verified: null,
+      journal: [], deleted: false, createdAt: t
     }, obj);
-    f.updatedAt = t;
-    f.journal = [this.journalEntry('creation', journalText || 'Fiche créée')].concat(f.journal || []);
-    this.data.fiches[f.id] = f;
+    if (!j.dueDate) j.dueDate = this.dueDate(j.reportedAt, j.due);
+    j.updatedAt = t;
+    j.journal = [this.entry('created', journalText || 'Job reported')].concat(j.journal || []);
+    this.data.jobs[j.id] = j;
     if (!silent) this.save();
-    return f;
+    return j;
   },
-  updateFiche(id, patch, { log = true } = {}) {
-    const f = this.fiche(id); if (!f) return;
-    const labels = { titre: 'titre', description: 'description', priorite: 'priorité', echeance: 'échéance', responsable: 'responsable', interlocuteurs: 'interlocuteurs', lieu: 'localisation', consignes: 'consignes', type: 'type', recurrence: 'récurrence', refs: 'références', docs: 'documents', liees: 'fiches liées', rappels: 'rappels', photos: 'photos' };
+  updateJob(id, patch) {
+    const j = this.job(id); if (!j) return;
+    const names = { title: 'title', type: 'type', description: 'description', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger' };
     const changed = [];
     Object.keys(patch).forEach(k => {
-      if (JSON.stringify(f[k]) !== JSON.stringify(patch[k])) {
-        if (labels[k]) {
-          if (k === 'echeance') changed.push('échéance ' + fmtDate(f.echeance) + ' → ' + fmtDate(patch[k]));
-          else if (k === 'priorite') changed.push('priorité P' + f.priorite + ' → P' + patch[k]);
-          else if (k === 'responsable') changed.push('responsable → ' + this.contactLabel(patch[k]));
-          else changed.push(labels[k]);
-        }
-        f[k] = patch[k];
-      }
+      if (JSON.stringify(j[k]) === JSON.stringify(patch[k])) return;
+      if (k === 'priority') changed.push('priority ' + PRIOS[jobLevel(j)].label + ' → ' + PRIOS[patch[k]].label);
+      else if (k === 'cat') { if (patch[k] === jobCat(j)) { j[k] = patch[k]; return; } changed.push('category ' + (jobCat(j) ? PRIOS[jobCat(j)].label : '—') + ' → ' + PRIOS[patch[k]].label); }
+      else if (k === 'trade') changed.push('person in charge → ' + funcLabel(patch[k]));
+      else if (k === 'assignees') changed.push('technicians → ' + (patch[k].map(x => this.userName(x)).join(', ') || 'none'));
+      else if (k === 'dueDate') changed.push('due date ' + fmtDate(j.dueDate) + ' → ' + fmtDate(patch[k]));
+      else if (names[k]) changed.push(names[k]);
+      j[k] = patch[k];
     });
-    if (!changed.length && !Object.keys(patch).length) return f;
-    f.updatedAt = nowISO();
-    if (log && changed.length) f.journal.push(this.journalEntry('modif', 'Modifié : ' + changed.join(', ')));
+    if (!changed.length) return j;
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('edit', 'Changed: ' + changed.join(', ')));
     this.save();
-    return f;
+    return j;
   },
-  setStatut(id, statut, commentaire = '') {
-    const f = this.fiche(id); if (!f || f.statut === statut) return;
-    const old = f.statut;
-    f.statut = statut;
-    f.updatedAt = nowISO();
-    f.journal.push(this.journalEntry('statut', STATUTS[old].label + ' → ' + STATUTS[statut].label + (commentaire ? '\n' + commentaire : '')));
-    this.save();
-  },
-  /* ---------- Attente pièce : désignation, fournisseur, n° de commande, arrivée prévue ---------- */
-  pieceText(p) {
-    if (!p) return '';
-    return [p.designation, p.fournisseur ? 'fournisseur ' + p.fournisseur : '', p.commande ? 'cde ' + p.commande : '', p.eta ? 'arrivée prévue le ' + fmtDate(p.eta) : ''].filter(Boolean).join(' — ');
-  },
-  setPiece(id, piece) {
-    const f = this.fiche(id); if (!f) return;
-    const p = { designation: (piece.designation || '').trim(), fournisseur: (piece.fournisseur || '').trim(), commande: (piece.commande || '').trim(), eta: piece.eta || '', notes: (piece.notes || '').trim(), depuis: (f.piece && !f.piece.recue && f.piece.depuis) || todayISO(), recue: null };
-    const first = f.statut !== 'piece';
-    const old = f.statut;
-    f.piece = p;
-    f.statut = 'piece';
-    // rappel automatique le jour de l'arrivée prévue (remplace le précédent s'il n'a pas été vu)
-    f.rappels = (f.rappels || []).filter(r => !(r.piece && !r.fait));
-    if (p.eta) { const d = parseDate(p.eta); d.setHours(9, 0, 0, 0); f.rappels.push({ id: uid('r'), date: d.toISOString(), fait: false, label: 'Arrivée prévue de la pièce' + (p.designation ? ' : ' + p.designation : ''), piece: true }); }
-    f.updatedAt = nowISO();
-    f.journal.push(this.journalEntry('statut', (first ? STATUTS[old].label + ' → Attente pièce\n' : 'Commande de pièce mise à jour\n') + this.pieceText(p) + (p.notes ? '\n' + p.notes : '')));
+  setStatus(id, status, text = '', extra = {}) {
+    const j = this.job(id); if (!j || j.status === status) return;
+    const old = j.status;
+    j.status = status;
+    if (old === 'on_hold' && j.hold) j.hold = Object.assign({}, j.hold, { ended: nowISO() });
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('status', STATUSES[old].label + ' → ' + STATUSES[status].label + (text ? '\n' + text : ''), extra));
     this.save();
   },
-  pieceRecue(id, commentaire = '') {
-    const f = this.fiche(id); if (!f || !f.piece) return;
-    f.piece = Object.assign({}, f.piece, { recue: todayISO() });
-    (f.rappels || []).forEach(r => { if (r.piece) r.fait = true; });
-    const old = f.statut;
-    if (f.statut === 'piece') f.statut = 'encours';
-    f.updatedAt = nowISO();
-    f.journal.push(this.journalEntry('statut', 'Pièce reçue' + (f.piece.designation ? ' : ' + f.piece.designation : '') + (old !== f.statut ? '\n' + STATUTS[old].label + ' → ' + STATUTS[f.statut].label : '') + (commentaire ? '\n' + commentaire : '')));
+  /* A technician in charge opens a "Created" job: it goes "In progress" automatically */
+  markSeen(j) {
+    if (!j || j.deleted || j.status !== 'created' || !Auth.user || !this.isInCharge(j, Auth.user)) return false;
+    this.setStatus(j.id, 'in_progress', 'Seen by ' + Auth.user.name);
+    return true;
+  },
+  putOnHold(id, hold) {
+    const j = this.job(id); if (!j) return;
+    const h = { reason: hold.reason, details: (hold.details || '').trim(), part: hold.part && hold.part.designation ? hold.part : null, eta: hold.eta || '', since: (j.status === 'on_hold' && j.hold && j.hold.since) || nowISO(), by: Auth.user ? Auth.user.id : '' };
+    const old = j.status;
+    j.hold = h; j.status = 'on_hold'; j.updatedAt = nowISO();
+    j.journal.push(this.entry('status', (old !== 'on_hold' ? STATUSES[old].label + ' → On hold\n' : 'Hold updated\n') + this.holdText(h)));
     this.save();
   },
-  isPieceLate(f) { return this.isActive(f) && f.statut === 'piece' && !!f.piece && !!f.piece.eta && f.piece.eta < todayISO(); },
-
-  addComment(id, texte, photoBlobId = null) {
-    const f = this.fiche(id); if (!f) return;
-    f.journal.push(this.journalEntry('commentaire', texte, photoBlobId ? { photo: photoBlobId } : {}));
-    f.updatedAt = nowISO();
+  holdText(h) {
+    if (!h) return '';
+    const p = h.part;
+    return [I18n.tr(h.reason), h.details, p ? I18n.tr('Part:') + ' ' + [p.designation, p.supplier && I18n.tr('supplier') + ' ' + p.supplier, p.order && I18n.tr('order') + ' ' + p.order].filter(Boolean).join(' — ') : '', h.eta ? I18n.tr('Expected:') + ' ' + fmtDate(h.eta) : ''].filter(Boolean).join('\n');
+  },
+  paxText(p) { return p ? [p.name, p.cabin && I18n.tr('cabin') + ' ' + p.cabin, p.lang && I18n.tr('speaks') + ' ' + I18n.tr(p.lang)].filter(Boolean).join(' — ') : ''; },
+  isHoldLate(j) { return j.status === 'on_hold' && j.hold && j.hold.eta && j.hold.eta < todayISO(); },
+  complete(id, c) {
+    const j = this.job(id); if (!j) return;
+    j.completion = Object.assign({ date: nowISO(), by: Auth.user ? Auth.user.id : '' }, c);
+    const old = j.status;
+    j.status = 'completed'; j.verified = null; j.updatedAt = nowISO();
+    j.journal.push(this.entry('completed', STATUSES[old].label + ' → Completed\n' + (c.work || '') + (c.parts ? '\nParts used: ' + c.parts : ''), c.photo ? { photo: c.photo } : {}));
     this.save();
   },
-  closeFiche(id, rapport) {
-    const f = this.fiche(id); if (!f) return null;
-    f.cloture = Object.assign({ date: nowISO(), par: this.author() }, rapport);
-    const old = f.statut;
-    f.statut = 'cloture';
-    f.updatedAt = nowISO();
-    f.rappels.forEach(r => r.fait = true);
-    f.journal.push(this.journalEntry('cloture', 'Clôturée (' + STATUTS[old].label + ' → Clôturé)\n' + (rapport.actions || '') + (rapport.resultat ? '\nRésultat : ' + rapport.resultat : ''), rapport.photo ? { photo: rapport.photo } : {}));
-    let next = null;
-    if (f.recurrence && f.recurrence.every) next = this.createNextOccurrence(f, true);
+  verify(id, note = '') {
+    const j = this.job(id); if (!j) return;
+    j.verified = { date: nowISO(), by: Auth.user ? Auth.user.id : '', note };
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('verified', 'Checked by manager' + (note ? '\n' + note : '')));
     this.save();
-    return next;
   },
-  createNextOccurrence(f, silent) {
-    const r = f.recurrence;
-    let due = addInterval(f.echeance || todayISO(), r.every, r.unit);
-    while (due < todayISO()) due = addInterval(due, r.every, r.unit);
-    const serieId = f.serieId || f.id;
-    if (!f.serieId) f.serieId = serieId;
-    const n = this.createFiche({
-      type: f.type, titre: f.titre, description: f.description, priorite: f.priorite, echeance: due,
-      responsable: f.responsable, interlocuteurs: clone(f.interlocuteurs), lieu: clone(f.lieu), consignes: f.consignes,
-      refs: clone(f.refs), docs: clone(f.docs), recurrence: clone(r), serieId,
-      rappels: this.defaultRappels(due)
-    }, { silent: true, journalText: 'Créée automatiquement (récurrence, suite de ' + f.num + ')' });
-    f.journal.push(this.journalEntry('modif', 'Prochaine occurrence créée : ' + n.num + ' pour le ' + fmtDate(due)));
-    if (!silent) this.save();
-    return n;
+  reopen(id, reason) {
+    const j = this.job(id); if (!j) return;
+    j.status = 'in_progress'; j.verified = null; j.updatedAt = nowISO();
+    j.journal.push(this.entry('status', 'Reopened' + (reason ? '\n' + reason : '')));
+    this.save();
   },
-  defaultRappels(echeance) {
-    if (!echeance || Settings.get('autoRappel', true) === false) return [];
-    const d = parseDate(echeance); d.setDate(d.getDate() - 1); d.setHours(8, 0, 0, 0);
-    if (d < new Date()) return [];
-    return [{ id: uid('r'), date: d.toISOString(), fait: false, label: 'La veille de l\'échéance' }];
-  },
-  reopen(id, motif) {
-    const f = this.fiche(id); if (!f) return;
-    f.statut = 'ouvert';
-    f.updatedAt = nowISO();
-    f.journal.push(this.journalEntry('statut', 'Réouverte' + (motif ? ' : ' + motif : '')));
+  comment(id, text, photo = null) {
+    const j = this.job(id); if (!j) return;
+    j.journal.push(this.entry('comment', text, photo ? { photo } : {}));
+    j.updatedAt = nowISO();
     this.save();
   },
   softDelete(id, del = true) {
-    const f = this.fiche(id); if (!f) return;
-    f.deleted = del; f.updatedAt = nowISO();
-    f.journal.push(this.journalEntry('modif', del ? 'Mise à la corbeille' : 'Restaurée depuis la corbeille'));
+    const j = this.job(id); if (!j) return;
+    j.deleted = del; j.updatedAt = nowISO();
+    j.journal.push(this.entry('edit', del ? 'Deleted' : 'Restored'));
     this.save();
   },
 
-  /* ---------- État calculé ---------- */
-  isActive(f) { return f.statut !== 'cloture' && !f.deleted; },
-  isLate(f) { return this.isActive(f) && f.statut !== 'resolu' && f.echeance && f.echeance < todayISO(); },
-  daysLeft(f) { return f.echeance ? daysBetween(todayISO(), f.echeance) : null; },
-  isSoon(f, n = 7) { const d = this.daysLeft(f); return this.isActive(f) && f.statut !== 'resolu' && d != null && d >= 0 && d <= n; },
+  /* ---------- Computed state ---------- */
+  isActive(j) { return j.status !== 'completed' && !j.deleted; },
+  isLate(j) { return this.isActive(j) && !!j.dueDate && j.dueDate < todayISO(); },
+  daysLeft(j) { return j.dueDate ? daysBetween(todayISO(), j.dueDate) : null; },
+  /* in charge: named technician, or any technician of the trade when nobody is named */
+  isInCharge(j, u) { return !!u && ((j.assignees || []).includes(u.id) || (!(j.assignees || []).length && !!j.trade && j.trade === u.func)); },
+  toVerify(j) { return j.status === 'completed' && !j.verified && !j.deleted; },
+  sort(list) {
+    const k = j => [this.isActive(j) ? 0 : 1, prioRank(j), j.dueDate || '9999'];
+    return list.slice().sort((a, b) => { const A = k(a), B = k(b); return A[0] - B[0] || A[1] - B[1] || A[2].localeCompare(B[2]); });
+  },
 
-  /* ---------- Contacts ---------- */
-  contacts() {
-    return Object.values(this.data.contacts).filter(c => !c.deleted).sort((a, b) => {
-      const ia = ROLES.findIndex(r => r[0] === a.role), ib = ROLES.findIndex(r => r[0] === b.role);
-      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || (a.fonction || '').localeCompare(b.fonction || '');
-    });
+  /* ---------- What the current user may see and do ---------- */
+  visibleJobs(u = Auth.user) {
+    const p = profileOf(u);
+    const all = this.jobs();
+    if (p === 'manager') return all;
+    if (p === 'technician') return all.filter(j => j.trade === u.func || (j.assignees || []).includes(u.id) || j.createdBy === u.id);
+    return all.filter(j => j.createdBy === u.id);
   },
-  contact(id) { return this.data.contacts[id]; },
-  contactLabel(id) {
-    const c = this.data.contacts[id];
-    if (!c) return id ? id : '—';
-    return c.fonction + (c.nom ? ' (' + c.nom + ')' : '');
+  /* trades a manager follows by default; null = all */
+  scopeOf(u = Auth.user) {
+    if (!u || profileOf(u) !== 'manager') return null;
+    const s = Array.isArray(u.scope) ? u.scope : MANAGER_SCOPE[u.func];
+    return s && s.length ? s : null;
   },
-  contactShort(id) { const c = this.data.contacts[id]; return c ? c.fonction : (id || '—'); },
-  saveContact(c) { c.updatedAt = nowISO(); this.data.contacts[c.id] = c; this.save(); },
-
-  /* ---------- Documents ---------- */
-  documents() { return Object.values(this.data.documents).filter(d => !d.deleted).sort((a, b) => (b.date || '').localeCompare(a.date || '')); },
-  async importDocument(file, extra = {}) {
-    const blobId = await Blobs.add(file, file.name);
-    const d = Object.assign({ id: uid('d'), nom: file.name, mime: file.type || 'application/octet-stream', taille: file.size, blobId, categorie: guessCat(file), notes: '', date: nowISO(), liens: [], auteur: this.author(), updatedAt: nowISO() }, extra);
-    this.data.documents[d.id] = d;
-    return d;
-  },
-  linkDoc(docId, ficheId, on = true) {
-    const d = this.data.documents[docId], f = this.fiche(ficheId);
-    if (!d || !f) return;
-    const has = d.liens.includes(ficheId);
-    if (on && !has) d.liens.push(ficheId);
-    if (!on && has) d.liens = d.liens.filter(x => x !== ficheId);
-    if (on && !f.docs.includes(docId)) { f.docs.push(docId); f.journal.push(this.journalEntry('modif', 'Document lié : ' + d.nom)); }
-    if (!on && f.docs.includes(docId)) { f.docs = f.docs.filter(x => x !== docId); f.journal.push(this.journalEntry('modif', 'Document retiré : ' + d.nom)); }
-    d.updatedAt = f.updatedAt = nowISO();
+  /* jobs without a person in charge concern every manager (to be dispatched) */
+  inScope(j, u = Auth.user) { const s = this.scopeOf(u); return !s || !j.trade || s.includes(j.trade); },
+  myJobs(u = Auth.user) { return this.jobs().filter(j => this.isInCharge(j, u)); },
+  can(action, j, u = Auth.user) {
+    if (!u) return false;
+    const p = profileOf(u);
+    if (p === 'manager') return true;
+    switch (action) {
+      case 'create': case 'comment': return true;
+      case 'edit': return !!j && j.createdBy === u.id && j.status === 'created';
+      case 'work': return p === 'technician' && !!j && (j.trade === u.func || (j.assignees || []).includes(u.id));
+    }
+    return false; // assign, verify, delete, admin, reports: managers only
   }
 };
 
-function guessCat(file) {
-  const t = (file.type || '') + ' ' + (file.name || '').toLowerCase();
-  if (/image\//.test(t)) return 'Photo';
-  if (/certif/.test(t)) return 'Certificat';
-  if (/proc/.test(t)) return 'Procédure';
-  if (/rapport|report/.test(t)) return 'Rapport';
-  if (/devis|facture|invoice|quote/.test(t)) return 'Devis / facture';
-  if (/plan|dwg|schema/.test(t)) return 'Plan / schéma';
-  return 'Autre';
-}
-
-/* ---------- Fichiers (photos, documents) ---------- */
+/* ---------- Files (photos) ---------- */
 const Blobs = {
   urls: new Map(),
   pending: new Map(),
   async add(blob, name) {
     const id = uid('b');
     await DB.putBlob(id, blob);
-    Store.data.blobIndex[id] = { id, name: name || id, mime: blob.type || 'application/octet-stream', size: blob.size, driveId: null, updatedAt: nowISO() };
+    Store.data.blobIndex[id] = { id, name: name || id, mime: blob.type || 'application/octet-stream', size: blob.size, fileId: null, updatedAt: nowISO() };
     return id;
   },
+  /* Photos are downloaded from the relay only when someone looks at them */
   async get(id) {
-    let b = await DB.getBlob(id);
+    const b = await DB.getBlob(id);
     if (b) return b;
     const meta = Store.data.blobIndex[id];
-    if (meta && meta.driveId && navigator.onLine && window.Drive && Drive.hasToken()) {
+    if (meta && meta.fileId && navigator.onLine && typeof Relay !== 'undefined' && Relay.configured()) {
       if (!this.pending.has(id)) {
-        this.pending.set(id, Drive.downloadBlob(meta.driveId).then(async blob => { await DB.putBlob(id, blob); return blob; }).finally(() => this.pending.delete(id)));
+        this.pending.set(id, Relay.getAtt(meta.fileId).then(async blob => { await DB.putBlob(id, blob); return blob; }).finally(() => this.pending.delete(id)));
       }
       try { return await this.pending.get(id); } catch (e) { console.warn(e); }
     }
@@ -331,7 +346,6 @@ const Blobs = {
     this.urls.set(id, u);
     return u;
   },
-  /* Remplit les <img data-blob="id"> d'un bloc */
   hydrate(root = document) {
     $$('img[data-blob]', root).forEach(async img => {
       const id = img.dataset.blob;
@@ -339,51 +353,7 @@ const Blobs = {
       img.dataset.done = id;
       const u = await this.url(id);
       if (u) img.src = u;
-      else { img.alt = 'Photo non disponible hors ligne'; img.classList.add('missing'); }
+      else { img.alt = 'Photo not available offline'; img.classList.add('missing'); }
     });
   }
-};
-
-/* ---------- Rappels ---------- */
-const Reminders = {
-  seenKey: 'lcc.notified',
-  seen() { try { return new Set(JSON.parse(localStorage.getItem(this.seenKey) || '[]')); } catch (e) { return new Set(); } },
-  due() {
-    const now = new Date().toISOString();
-    const out = [];
-    Store.fiches().forEach(f => {
-      if (!Store.isActive(f)) return;
-      (f.rappels || []).forEach(r => { if (!r.fait && r.date <= now) out.push({ f, r }); });
-    });
-    return out.sort((a, b) => a.r.date.localeCompare(b.r.date));
-  },
-  async check() {
-    const seen = this.seen();
-    const due = this.due().filter(x => !seen.has(x.r.id));
-    if (!due.length) return;
-    for (const { f, r } of due) {
-      seen.add(r.id);
-      const body = (r.label ? r.label + ' — ' : '') + 'Échéance ' + fmtDate(f.echeance) + (f.lieu ? ' — ' + f.lieu.zoneName : '');
-      await this.notify('⏰ ' + f.num + ' ' + f.titre, body, f.id);
-    }
-    localStorage.setItem(this.seenKey, JSON.stringify(Array.from(seen).slice(-500)));
-    if (window.App) App.refreshBadges();
-  },
-  async notify(title, body, ficheId) {
-    toast(title, '', 6000);
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    try {
-      const reg = await navigator.serviceWorker?.getRegistration();
-      const opts = { body, tag: ficheId, icon: 'img/icon-192.png', badge: 'img/icon-96.png', data: { url: '#/fiche/' + ficheId } };
-      if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
-    } catch (e) { console.warn(e); }
-  },
-  markDone(ficheId, rappelId) {
-    const f = Store.fiche(ficheId); if (!f) return;
-    const r = f.rappels.find(x => x.id === rappelId); if (!r) return;
-    r.fait = true; f.updatedAt = nowISO();
-    f.journal.push(Store.journalEntry('rappel', 'Rappel traité : ' + (r.label || fmtDateTime(r.date))));
-    Store.save();
-  },
-  start() { this.check(); setInterval(() => this.check(), 60000); }
 };
