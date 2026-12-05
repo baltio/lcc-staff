@@ -211,7 +211,7 @@ JobView.assignDialog = (id, done) => {
   const draw = () => {
     $('#as-t', body).innerHTML = TRADES.map(t => `<button type="button" class="chip ${trade === t ? 'on' : ''}" data-t="${t}">${funcIcon(t)} ${funcLabel(t)}</button>`).join('');
     const techs = Store.techniciansOf(trade || null);
-    $('#as-u', body).innerHTML = techs.map(u => `<button type="button" class="chip ${sel.has(u.id) ? 'on' : ''}" data-u="${u.id}">${esc(u.name)}</button>`).join('') || '<span class="muted small">No technician profile for this function yet (Crew).</span>';
+    $('#as-u', body).innerHTML = techs.map(u => `<button type="button" class="chip ${sel.has(u.id) ? 'on' : ''}" data-u="${u.id}">${esc(uName(u))}</button>`).join('') || '<span class="muted small">No technician profile for this function yet (Crew).</span>';
     $('#as-tl', body).textContent = trade ? funcLabel(trade) : 'technician of the function';
     $$('[data-t]', body).forEach(b => b.onclick = () => { trade = trade === b.dataset.t ? '' : b.dataset.t; sel = new Set([...sel].filter(x => !trade || (Store.user(x) || {}).func === trade)); draw(); });
     $$('[data-u]', body).forEach(b => b.onclick = () => { sel.has(b.dataset.u) ? sel.delete(b.dataset.u) : sel.add(b.dataset.u); draw(); });
@@ -260,8 +260,8 @@ JobView.edit = (id) => {
       <label class="f">Location</label>
       <div id="fe-loc"></div>
       <div class="grid grid-2">
-        <div><label class="f" for="fe-rpb">Reported by</label><input type="text" id="fe-rpb" list="fe-rpbl" value="${esc(D.reporter || '')}" placeholder="Who saw the problem? (empty = you)"><datalist id="fe-rpbl">${Store.users().map(u => `<option value="${esc(u.name)}">${esc(funcLabel(u.func))}</option>`).join('')}${REPORTERS.map(r => `<option value="${I18n.tr(r)}">`).join('')}</datalist>
-          <div class="chips" id="fe-rpq" style="margin-top:.4rem"><button type="button" class="chip" data-r="${esc(Auth.user.name)}">🙋 Me</button>${REPORTERS.map(r => `<button type="button" class="chip" data-r="${I18n.tr(r)}">${r}</button>`).join('')}</div>
+        <div><label class="f" for="fe-rpb">Reported by</label><input type="text" id="fe-rpb" list="fe-rpbl" value="${esc(D.reporter || '')}" placeholder="Who saw the problem? (empty = you)"><datalist id="fe-rpbl">${Store.users().map(u => `<option value="${esc(uName(u))}">${esc(uSub(u))}</option>`).join('')}${REPORTERS.map(r => `<option value="${I18n.tr(r)}">`).join('')}</datalist>
+          <div class="chips" id="fe-rpq" style="margin-top:.4rem"><button type="button" class="chip" data-r="${esc(uName(Auth.user))}">🙋 Me</button>${REPORTERS.map(r => `<button type="button" class="chip" data-r="${I18n.tr(r)}">${r}</button>`).join('')}</div>
           <label class="f" for="fe-rep">Report date</label><input type="date" id="fe-rep" value="${D.reportedAt.slice(0, 10)}"></div>
         <div><label class="f">Due</label><div class="chips" id="fe-due">${Object.entries(DUES).map(([k, d]) => `<button type="button" class="chip ${D.due === k ? 'on' : ''}" data-v="${k}">${d.label}</button>`).join('')}</div>
           <div class="row" style="margin-top:.4rem"><span class="small muted">Due date</span><input type="date" id="fe-dd" value="${D.dueDate}" style="width:auto"></div></div>
@@ -285,7 +285,7 @@ JobView.edit = (id) => {
   const drawTech = () => {
     const box = $('#fe-tech'); if (!box) return;
     const techs = Store.techniciansOf(D.trade || null);
-    box.innerHTML = techs.map(u => `<button type="button" class="chip ${D.assignees.includes(u.id) ? 'on' : ''}" data-u="${u.id}">${avatarHTML(u, 'xs')} ${esc(u.name)}</button>`).join('') || `<span class="muted small">${D.trade ? 'No ' + esc(funcLabel(D.trade)) + ' profile yet.' : 'Choose the person in charge first.'}</span>`;
+    box.innerHTML = techs.map(u => `<button type="button" class="chip ${D.assignees.includes(u.id) ? 'on' : ''}" data-u="${u.id}">${avatarHTML(u, 'xs')} ${esc(uName(u))}</button>`).join('') || `<span class="muted small">${D.trade ? 'No ' + esc(funcLabel(D.trade)) + ' profile yet.' : 'Choose the person in charge first.'}</span>`;
     $$('[data-u]', box).forEach(b => b.onclick = () => { const u = b.dataset.u; D.assignees = D.assignees.includes(u) ? D.assignees.filter(x => x !== u) : D.assignees.concat(u); b.classList.toggle('on'); });
   };
   const drawPhotos = () => {
@@ -336,7 +336,7 @@ JobView.edit = (id) => {
       else { toast('Give the job a title.', 'err'); $('#fe-title').focus(); return; }
     }
     if (!D.cat) { toast('Choose a category: HZD, PAX or Crew.', 'err'); $('#fe-cat').scrollIntoView({ block: 'center' }); return; }
-    D.reporter = $('#fe-rpb').value.trim() || (isNew ? Auth.user.name : D.reporter || Store.userName(D.createdBy));
+    D.reporter = $('#fe-rpb').value.trim() || (isNew ? uName(Auth.user) : D.reporter || Store.userName(D.createdBy));
     D.pax = paxVal();
     const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, loc: D.loc, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
     let j;

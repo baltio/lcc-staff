@@ -16,21 +16,21 @@ const ICON_CHOICES = ['⚓', '⚙️', '🏨', '⚡', '🔧', '🛎️', '🛏�
 /* ---------- Crew ---------- */
 Views.crew = () => {
   App.setTitle('Crew');
-  if (!Auth.isManager()) { App.go('#/home', true); return; }
+  if (!Auth.canAdmin()) { App.go('#/home', true); return; }
   const users = Store.users({ all: true });
   $('#view').innerHTML = `
     <div class="row" style="margin-bottom:.6rem"><h1 class="grow" style="margin:0">Crew profiles</h1><button class="btn primary" id="cr-add">＋ New profile</button><a class="btn" href="#/devices">📱 Devices</a></div>
     <p class="muted small">Each person signs in on any linked device with a 4-digit PIN. Profiles: <b>Manager</b> sees and manages every job; <b>Service</b> reports jobs; <b>Technician</b> sees and completes the jobs of their function.</p>
     ${Object.keys(PROFILES).map(p => {
       const L = users.filter(u => profileOf(u) === p);
-      return `<div class="card"><h2>${PROFILES[p].ico} ${PROFILES[p].label} (${L.filter(u => u.active !== false).length})</h2>${L.length ? `<ul class="linklist">${L.map(u => `<li class="${u.active === false ? 'muted' : ''}">${avatarHTML(u)}<a class="grow" href="#" data-u="${u.id}"><b>${esc(u.name)}</b><br><span class="small muted">${esc(funcLabel(u.func))}${u.email ? ' · ' + esc(u.email) : ''}${u.active === false ? ' · deactivated' : ''}</span></a><button class="btn sm" data-pin="${u.id}">🔑 PIN</button></li>`).join('')}</ul>` : '<p class="muted small">No profile.</p>'}</div>`;
+      return `<div class="card"><h2>${PROFILES[p].ico} ${PROFILES[p].label} (${L.filter(u => u.active !== false).length})</h2>${L.length ? `<ul class="linklist">${L.map(u => `<li class="${u.active === false ? 'muted' : ''}">${avatarHTML(u)}<a class="grow" href="#" data-u="${u.id}"><b>${esc(uName(u))}</b><br><span class="small muted">${esc(uSub(u))}${u.email ? ' · ' + esc(u.email) : ''}${u.active === false ? ' · deactivated' : ''}</span></a><button class="btn sm" data-pin="${u.id}">🔑 PIN</button></li>`).join('')}</ul>` : '<p class="muted small">No profile.</p>'}</div>`;
     }).join('')}`;
   $('#cr-add').onclick = () => Views.userDialog(null);
   $$('[data-u]').forEach(a => a.onclick = e => { e.preventDefault(); Views.userDialog(a.dataset.u); });
   $$('[data-pin]').forEach(b => b.onclick = async () => {
     const u = Store.user(b.dataset.pin);
-    const p = await newPinDialog(u.name);
-    if (p && await Auth.setPin(u.id, p)) toast('PIN set for ' + u.name + '. Tell them in person.', 'ok', 5000);
+    const p = await newPinDialog(uName(u));
+    if (p && await Auth.setPin(u.id, p)) toast('PIN set for ' + uName(u) + '. Tell them in person.', 'ok', 5000);
   });
 };
 Views.userDialog = (id) => {
@@ -38,7 +38,7 @@ Views.userDialog = (id) => {
   const U = src ? clone(src) : { name: '', func: 'reception', icon: '', photo: '', email: '', active: true };
   const body = el(`<div>
     <div class="row"><span id="ud-av"></span><div class="btn-row"><button type="button" class="btn sm" id="ud-ph">📷 Photo</button><button type="button" class="btn sm" id="ud-phx">✕ No photo</button></div></div>
-    <label class="f">Name *</label><input type="text" id="ud-n" value="${esc(U.name)}" placeholder="First name LAST NAME">
+    <label class="f">Name <span class="muted small">(optional — the function is shown when empty)</span></label><input type="text" id="ud-n" value="${esc(hasName(U) ? U.name : '')}" placeholder="First name LAST NAME">
     <label class="f">Function *</label><select id="ud-f">${Object.keys(PROFILES).map(p => `<optgroup label="${PROFILES[p].label}">${Object.entries(FUNCTIONS).filter(([, f]) => f.profile === p).map(([k, f]) => `<option value="${k}" ${U.func === k ? 'selected' : ''}>${f.label}</option>`).join('')}</optgroup>`).join('')}</select>
     <label class="f">Icon (when there is no photo)</label><div class="chips icons" id="ud-i">${ICON_CHOICES.map(i => `<button type="button" class="chip ${U.icon === i ? 'on' : ''}" data-i="${i}">${i}</button>`).join('')}</div>
     <div id="ud-scw"><label class="f">Responsible by default for</label><div class="chips" id="ud-sc"></div>
@@ -61,18 +61,17 @@ Views.userDialog = (id) => {
   $('#ud-ph', body).onclick = async () => { const p = await profilePhoto(); if (p) { U.photo = p; av(); } };
   $('#ud-phx', body).onclick = () => { U.photo = ''; av(); };
   $$('[data-i]', body).forEach(b => b.onclick = () => { U.icon = U.icon === b.dataset.i ? '' : b.dataset.i; $$('[data-i]', body).forEach(x => x.classList.toggle('on', x.dataset.i === U.icon)); av(); });
-  openModal({ title: src ? 'Profile — ' + src.name : 'New profile', body, actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'primary', onClick: async () => {
+  openModal({ title: src ? 'Profile — ' + uName(src) : 'New profile', body, actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'primary', onClick: async () => {
     U.name = $('#ud-n', body).value.trim(); U.func = $('#ud-f', body).value; U.email = $('#ud-e', body).value.trim();
-    if (!U.name) { toast('Name required.', 'err'); return false; }
     if ((FUNCTIONS[U.func] || {}).profile === 'manager' && SC) { const d = MANAGER_SCOPE[U.func] || []; if (SC.length === d.length && SC.every(t => d.includes(t))) delete U.scope; else U.scope = SC; } else delete U.scope;
     if (src) U.active = $('#ud-a', body).checked;
     if (src && src.id === Auth.user.id && U.active === false) { toast('You cannot deactivate your own profile.', 'err'); return false; }
     const u = Store.saveUser(U);
     Auth.refresh();
     App.render();
-    if (!src && await confirmBox('Profile created. Set the PIN of ' + u.name + ' now?', 'Set PIN')) {
-      const p = await newPinDialog(u.name);
-      if (p && await Auth.setPin(u.id, p)) toast('PIN set for ' + u.name, 'ok');
+    if (!src && await confirmBox('Profile created. Set the PIN of ' + uName(u) + ' now?', 'Set PIN')) {
+      const p = await newPinDialog(uName(u));
+      if (p && await Auth.setPin(u.id, p)) toast('PIN set for ' + uName(u), 'ok');
     }
   } }] });
 };
@@ -80,7 +79,7 @@ Views.userDialog = (id) => {
 /* ---------- Devices (invitation links) ---------- */
 Views.devices = async () => {
   App.setTitle('Devices');
-  if (!Auth.isManager()) { App.go('#/home', true); return; }
+  if (!Auth.canAdmin()) { App.go('#/home', true); return; }
   const v = $('#view');
   v.innerHTML = `<div class="card"><h1 style="margin-top:0">Linked devices</h1>
     <p class="small muted">A device (ship PC, phone, tablet) can use LCC Maintenance only after opening an <b>invitation link</b>. Create one link per device or per group of devices; revoke it when a device is lost or leaves the ship.</p>
@@ -131,7 +130,7 @@ Views.reports = () => {
       <label class="row"><input type="checkbox" id="wl-ph"> Include photos</label>
       <label class="row"><input type="checkbox" id="wl-h" checked> Include jobs on hold</label>
       <h3>Per technician</h3>
-      ${techs.length ? `<ul class="linklist">${techs.map(u => { const n = act.filter(j => Store.isInCharge(j, u)).length; return `<li>${avatarHTML(u, 'xs')}<span class="grow">${esc(u.name)} <span class="muted small">— ${esc(funcLabel(u.func))}</span></span><span class="badge">${n}</span><button class="btn sm" data-wu="${u.id}" ${n ? '' : 'disabled'}>🖨 List</button></li>`; }).join('')}</ul>` : '<p class="muted small">No technician profile yet (Crew).</p>'}
+      ${techs.length ? `<ul class="linklist">${techs.map(u => { const n = act.filter(j => Store.isInCharge(j, u)).length; return `<li>${avatarHTML(u, 'xs')}<span class="grow">${esc(Store.userLabel(u.id))}</span><span class="badge">${n}</span><button class="btn sm" data-wu="${u.id}" ${n ? '' : 'disabled'}>🖨 List</button></li>`; }).join('')}</ul>` : '<p class="muted small">No technician profile yet (Crew).</p>'}
       <h3>Per person in charge (whole function)</h3>
       <ul class="linklist">${TRADES.map(t => { const n = act.filter(j => j.trade === t).length; return `<li><span class="grow">${funcIcon(t)} ${funcLabel(t)}</span><span class="badge">${n}</span><button class="btn sm" data-wt="${t}" ${n ? '' : 'disabled'}>🖨 List</button></li>`; }).join('')}</ul>
     </div>
@@ -139,7 +138,7 @@ Views.reports = () => {
       <div class="row"><label class="small">From</label><input type="date" id="wk-from" value="${addDays(todayISO(), -7)}" style="width:auto"><button class="btn primary" id="wk-go">🖨 Report</button></div>
     </div>`;
   const opts = () => ({ withPhotos: $('#wl-ph').checked, includeHold: $('#wl-h').checked });
-  $$('[data-wu]').forEach(b => b.onclick = () => { const u = Store.user(b.dataset.wu); Exporter.dialog(() => Reports.workListDoc(Object.assign({ uid: u.id }, opts())), { title: 'Work list — ' + u.name, to: [u.id], subject: 'Work list — ' + u.name + ' — ' + fmtDate(todayISO()) }); });
+  $$('[data-wu]').forEach(b => b.onclick = () => { const u = Store.user(b.dataset.wu); Exporter.dialog(() => Reports.workListDoc(Object.assign({ uid: u.id }, opts())), { title: 'Work list — ' + uName(u), to: [u.id], subject: 'Work list — ' + uName(u) + ' — ' + fmtDate(todayISO()) }); });
   $$('[data-wt]').forEach(b => b.onclick = () => { const t = b.dataset.wt; Exporter.dialog(() => Reports.workListDoc(Object.assign({ trade: t }, opts())), { title: 'Work list — ' + funcLabel(t), to: Store.techniciansOf(t).map(u => u.id), subject: 'Work list — ' + funcLabel(t) + ' — ' + fmtDate(todayISO()) }); });
   $('#wk-go').onclick = () => Exporter.dialog(async () => Reports.weeklyDoc($('#wk-from').value || addDays(todayISO(), -7)), { title: 'Maintenance report', subject: 'Maintenance report — Le Commandant Charcot' });
 };
@@ -156,7 +155,7 @@ Views.settings = () => {
     <div class="grid grid-2">
     <div>
       <div class="card"><h2>My profile</h2>
-        <div class="row">${avatarHTML(u, 'xl')}<div class="grow"><b>${esc(u.name)}</b><br><span class="muted">${esc(funcLabel(u.func))} · ${PROFILES[profileOf(u)].label}</span></div></div>
+        <div class="row">${avatarHTML(u, 'xl')}<div class="grow"><b>${esc(uName(u))}</b><br><span class="muted">${hasName(u) ? esc(funcLabel(u.func)) + ' · ' : ''}${PROFILES[profileOf(u)].label}</span></div></div>
         <div class="btn-row mt"><button class="btn" id="st-ph">📷 My photo</button><button class="btn" id="st-ic">🙂 My icon</button><button class="btn" id="st-pin">🔑 Change my PIN</button></div>
       </div>
       <div class="card"><h2>Appearance</h2>
@@ -170,8 +169,8 @@ Views.settings = () => {
       <div class="card"><h2>This device</h2>
         <label class="f">Lock automatically after</label><select id="st-lock">${[[2, '2 minutes'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour'], [480, '8 hours'], [0, 'Never (personal device)']].map(([k, l]) => `<option value="${k}" ${lock == k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <p class="small muted">On shared PCs keep a short delay: the next person signs in with their own PIN.</p>
-        <dl class="kv mt"><dt>Sync</dt><dd id="st-state">${esc(App.syncLabel())}</dd><dt>Last sync</dt><dd>${last ? fmtDateTime(last) : '—'}</dd><dt>Ship plan</dt><dd>${Pack.available() ? esc(Pack.summary()) : 'not downloaded'}</dd><dt>Version</dt><dd>${APP_VERSION}</dd></dl>
-        <div class="btn-row mt"><button class="btn" id="st-sync">⟳ Sync now</button><button class="btn" id="st-upd">✨ Check for updates</button><button class="btn" id="st-pack">⌖ Ship plan</button></div>
+        <dl class="kv mt"><dt>Sync</dt><dd id="st-state">${esc(App.syncLabel())}</dd><dt>Storage</dt><dd>${Relay.demo() ? 'this device (demo)' : 'Google Drive' + (Settings.get('driveAccount') ? ' — ' + esc(Settings.get('driveAccount')) : '')}</dd><dt>Last sync</dt><dd>${last ? fmtDateTime(last) : '—'}</dd><dt>Ship plan</dt><dd>${Pack.available() ? esc(Pack.summary()) : 'not downloaded'}</dd><dt>Version</dt><dd>${APP_VERSION}</dd></dl>
+        <div class="btn-row mt"><button class="btn" id="st-sync">⟳ Sync now</button><button class="btn" id="st-upd">✨ Check for updates</button><button class="btn" id="st-pack">⌖ Ship plan</button>${Install.btn()}</div>
         <div class="btn-row mt"><button class="btn danger" id="st-unlink">⏏ Unlink this device</button></div>
       </div>
       ${Auth.isManager() ? `<div class="card"><h2>Former LCC Staff data</h2><p class="small muted">Imports the fiches of LCC Staff (version 1) found on this device as jobs.</p><button class="btn" id="st-v1">⇪ Import LCC Staff fiches</button></div>` : ''}
@@ -247,7 +246,7 @@ const Demo = {
     Settings.set('demo', true);
     const t = nowISO();
     const ids = {};
-    Object.keys(FUNCTIONS).forEach(f => { const n = DEFAULT_NAMES[f] || funcLabel(f); const id = 'u_' + f; ids[f] = id; Store.data.users[id] = { id, name: n, func: f, icon: '', photo: '', email: '', active: true, createdAt: t, updatedAt: t }; });
+    Object.keys(FUNCTIONS).forEach(f => { const n = DEFAULT_NAMES[f] || ''; const id = 'u_' + f; ids[f] = id; Store.data.users[id] = { id, name: n, func: f, icon: '', photo: '', email: '', active: true, createdAt: t, updatedAt: t }; });
     for (const id of Object.values(ids)) await Auth.storeVerifier(id, '1234');
     const as = f => { Auth.user = Store.user(ids[f]); };
     const zones = Pack.available() ? Zones.all() : [];

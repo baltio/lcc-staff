@@ -6,6 +6,32 @@ const NAV = {
   service: [['home', '⌂', 'Home'], ['new', '＋', 'Report a problem'], ['jobs', '☰', 'My reports'], ['plan', '⌖', 'Ship plan'], null, ['settings', '⚙', 'Settings']],
   technician: [['home', '⌂', 'Home'], ['jobs', '☰', 'My jobs'], ['plan', '⌖', 'Ship plan'], ['calendar', '▦', 'Due dates'], ['new', '＋', 'Report a problem'], null, ['settings', '⚙', 'Settings']]
 };
+/* ---------- Install as an app (PC, Android, iPhone) ---------- */
+const Install = {
+  evt: null,
+  standalone() { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; },
+  ios() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
+  android() { return /android/i.test(navigator.userAgent); },
+  btn(cls = '') { return this.standalone() ? '' : `<button type="button" class="btn ${cls} js-install">📲 Install the app</button>`; },
+  async run() {
+    if (this.evt) {
+      const e = this.evt;
+      try { await e.prompt(); this.evt = null; await e.userChoice; return; } catch (x) { /* no prompt possible: show the steps */ }
+    }
+    const steps = this.ios()
+      ? `<ol><li>Open this page in <b>Safari</b>.</li><li>Tap <b>Share</b> <span class="mono">⎋</span> (square with an arrow).</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
+         <p class="small muted">On iPhone the installed app has its own storage: if it asks to link the device, paste the invitation link again (“Or paste the link here”).</p>`
+      : this.android()
+        ? `<ol><li>In <b>Chrome</b>, tap the menu <b>⋮</b>.</li><li>Choose <b>Install app</b> (or <b>Add to Home screen</b> › <b>Install</b>).</li></ol>`
+        : `<ol><li>In <b>Chrome</b> or <b>Edge</b>, click the install icon at the right of the address bar <span class="mono">⊕</span>.</li><li>Or: Chrome menu <b>⋮</b> › <b>Cast, save and share</b> › <b>Install page as app</b> — Edge menu <b>···</b> › <b>Apps</b> › <b>Install this site as an app</b>.</li></ol>
+           <p class="small muted">The app then opens in its own window, with a shortcut on the desktop and in the Start menu.</p>`;
+    openModal({ title: 'Install LCC Maintenance', body: el(`<div>${steps}</div>`), actions: [{ label: 'OK', cls: 'primary' }] });
+  }
+};
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); Install.evt = e; });
+window.addEventListener('appinstalled', () => { Install.evt = null; toast('LCC Maintenance is installed.', 'ok'); $$('.js-install').forEach(b => b.remove()); });
+document.addEventListener('click', e => { if (e.target.closest('.js-install')) Install.run(); });
+
 const BOTTOM = {
   manager: [['home', '⌂', 'Home'], ['jobs', '☰', 'Jobs'], 'fab', ['plan', '⌖', 'Plan'], ['reports', '🖨', 'Lists']],
   service: [['home', '⌂', 'Home'], ['jobs', '☰', 'Reports'], 'fab', ['plan', '⌖', 'Plan'], ['settings', '⚙', 'Settings']],
@@ -74,8 +100,8 @@ const App = {
     document.documentElement.dataset.profile = prof;
     const r = this.route === 'job' || this.route === 'edit' ? 'jobs' : this.route;
     const late = (prof === 'manager' ? Store.jobs() : prof === 'technician' ? Store.myJobs() : Store.visibleJobs()).filter(j => Store.isLate(j)).length;
-    const html = NAV[prof].map(n => n ? `<a href="#/${n[0]}" class="${r === n[0] ? 'active' : ''}"><span class="ni">${n[1]}</span>${n[2]}${n[0] === 'jobs' && late ? `<span class="badge late">${late}</span>` : ''}</a>` : '<div class="navsep"></div>').join('');
-    const me = `<button class="me" id="me-%"><span>${avatarHTML(Auth.user)}</span><span class="grow"><b>${esc(Auth.user.name)}</b><small>${esc(funcLabel(Auth.user.func))}</small></span><span title="Lock / switch user">🔒</span></button>`;
+    const html = NAV[prof].filter(n => !n || !['crew', 'devices'].includes(n[0]) || Auth.canAdmin()).map(n => n ? `<a href="#/${n[0]}" class="${r === n[0] ? 'active' : ''}"><span class="ni">${n[1]}</span>${n[2]}${n[0] === 'jobs' && late ? `<span class="badge late">${late}</span>` : ''}</a>` : '<div class="navsep"></div>').join('');
+    const me = `<button class="me" id="me-%"><span>${avatarHTML(Auth.user)}</span><span class="grow"><b>${esc(uName(Auth.user))}</b><small>${esc(uSub(Auth.user))}</small></span><span title="Lock / switch user">🔒</span></button>`;
     $('#sidenav').innerHTML = me.replace('%', 's') + `<div class="navlist">${html}</div>`;
     $('#drawernav').innerHTML = me.replace('%', 'd') + `<div class="navlist">${html}</div>`;
     ['#me-s', '#me-d'].forEach(s => $(s).onclick = () => this.switchUser());
@@ -233,7 +259,7 @@ const App = {
   },
   registerSW() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-    navigator.serviceWorker.register('sw.js').then(reg => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       const watch = w => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) { this.updateReady = w; this.renderSyncState(); } });
       if (reg.waiting && navigator.serviceWorker.controller) { this.updateReady = reg.waiting; this.renderSyncState(); }
       reg.addEventListener('updatefound', () => watch(reg.installing));

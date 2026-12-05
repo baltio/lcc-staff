@@ -1,17 +1,18 @@
 /* LCC Maintenance service worker: offline use + notifications. Change VERSION for each release. */
-const VERSION = 'lcc-maint-2.0.0';
+const VERSION = 'lcc-maint-2.1.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/db.js', 'js/i18n.js', 'js/store.js', 'js/merge.js', 'js/relay.js', 'js/auth.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',
   'js/exporter.js', 'js/reports.js', 'js/views.js', 'js/views-job.js', 'js/views-admin.js', 'js/app.js',
-  'img/icon-192.png', 'img/icon-512.png', 'img/icon-96.png',
+  'img/icon-192.png', 'img/icon-512.png', 'img/icon-96.png', 'img/icon-maskable-512.png',
   'img/illus/banquise.webp', 'img/illus/aurore.webp', 'img/illus/passerelle.webp',
   'img/logo/wordmark-blanc.png', 'img/logo/wordmark-bleu.png', 'img/logo/wordmark-bleu.jpg', 'img/logo/embleme-blanc.png', 'img/logo/monogramme-blanc.png', 'img/logo/tampon-blanc.png',
   'fonts/Barlow-400-latin.woff2', 'fonts/Barlow-600-latin.woff2', 'fonts/BarlowCondensed-600-latin.woff2', 'fonts/BarlowCondensed-700-latin.woff2'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)));
+  // cache: 'reload' — never take a file from the browser's HTTP cache (it may still hold the previous version)
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));

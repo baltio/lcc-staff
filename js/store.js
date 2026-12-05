@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -18,6 +18,7 @@ const FUNCTIONS = {
   hotel_manager: { label: 'Hotel Manager', profile: 'manager', ico: '🏨' },
   chief_elec: { label: 'Chief Electrician', profile: 'manager', ico: '⚡' },
   hotel_engineer: { label: 'Hotel Engineer', profile: 'manager', ico: '🔧' },
+  admin: { label: 'Admin', profile: 'manager', ico: '🔑' },
   reception: { label: 'Reception', profile: 'service', ico: '🛎️' },
   housekeeping: { label: 'Housekeeping', profile: 'service', ico: '🛏️' },
   restaurant: { label: 'Restaurant Manager', profile: 'service', ico: '🍽️' },
@@ -35,7 +36,9 @@ const FUNCTIONS = {
   osseo: { label: 'OSSEO (Security & Environment Officer)', profile: 'technician', ico: '🛡️' }
 };
 /* starting crew: one profile per function (names personalised later by a manager) */
-const DEFAULT_NAMES = { staff_captain: 'Emerick LE MOUEL', chief_engineer: 'Richard VITO', hotel_manager: 'Jean-Lou RODOT' };
+const DEFAULT_NAMES = { staff_captain: 'Emerick LE MOUEL', chief_engineer: 'Richard VITO', hotel_manager: 'Jean-Lou RODOT', admin: 'Loïc JUGAULT' };
+/* managers allowed to manage profiles, PINs and devices */
+const ADMIN_FUNCS = ['staff_captain', 'chief_engineer', 'admin'];
 const TRADES = Object.keys(FUNCTIONS).filter(k => FUNCTIONS[k].profile === 'technician');
 /* Managers see every job, but by default they follow these trades (null = overview of everything).
    A manager can change it per person in Crew & PINs (user.scope). */
@@ -44,7 +47,8 @@ const MANAGER_SCOPE = {
   chief_engineer: ['electrician', 'electronician', 'plumber', 'reefer', 'it'],
   hotel_manager: null,
   chief_elec: ['electrician', 'electronician', 'it'],
-  hotel_engineer: ['plumber', 'reefer']
+  hotel_engineer: ['plumber', 'reefer'],
+  admin: null
 };
 /* people who report a problem without being a profile of the app */
 const REPORTERS = ['Butler', 'Guest', 'Crew member'];
@@ -99,6 +103,11 @@ function emptyData() {
 }
 function funcLabel(f) { return (FUNCTIONS[f] || {}).label || f || '—'; }
 function funcShort(f) { return funcLabel(f).split(' (')[0]; }
+/* A profile may have no personal name: the function is then shown. A name equal to the function counts as no name. */
+function hasName(u) { if (!u || !u.name || !u.name.trim()) return false; const n = norm(u.name); return n !== norm(funcLabel(u.func)) && n !== norm(funcShort(u.func)); }
+function uName(u) { return !u ? '—' : hasName(u) ? u.name : funcLabel(u.func); }
+/* second line under the name: the function, or the profile type when the function is already the title */
+function uSub(u) { return !u ? '' : hasName(u) ? funcLabel(u.func) : PROFILES[profileOf(u)].label; }
 function funcIcon(f) { return (FUNCTIONS[f] || {}).ico || '👤'; }
 function profileOf(u) { return u ? ((FUNCTIONS[u.func] || {}).profile || 'service') : null; }
 
@@ -144,8 +153,8 @@ const Store = {
       .sort((a, b) => order.indexOf(a.func) - order.indexOf(b.func) || (a.name || '').localeCompare(b.name || ''));
   },
   user(id) { return this.data.users[id]; },
-  userName(id) { const u = this.data.users[id]; return u ? u.name : (id ? '(unknown)' : '—'); },
-  userLabel(id) { const u = this.data.users[id]; if (!u) return '—'; const f = funcLabel(u.func); return !u.name || u.name === f || f.startsWith(u.name) ? f : u.name + ' — ' + f; },
+  userName(id) { const u = this.data.users[id]; return u ? uName(u) : (id ? '(unknown)' : '—'); },
+  userLabel(id) { const u = this.data.users[id]; if (!u) return '—'; const f = funcLabel(u.func); return hasName(u) ? u.name + ' — ' + f : f; },
   saveUser(u) {
     const t = nowISO();
     if (!u.id) { u.id = uid('u'); u.createdAt = t; }
@@ -170,14 +179,14 @@ const Store = {
   },
   entry(type, text, extra = {}) {
     const u = Auth.user;
-    return Object.assign({ id: uid('j'), date: nowISO(), by: u ? u.id : '', author: u ? u.name : '', type, text }, extra);
+    return Object.assign({ id: uid('j'), date: nowISO(), by: u ? u.id : '', author: u ? uName(u) : '', type, text }, extra);
   },
   dueDate(reportedAt, due) { return addDays((reportedAt || todayISO()).slice(0, 10), (DUES[due] || DUES.d7).days); },
   createJob(obj, { silent = false, journalText } = {}) {
     const t = nowISO();
     const j = Object.assign({
       id: uid('job'), num: this.nextNum(), title: '', trade: '', assignees: [], cat: '', priority: 'low', type: 'problem',
-      photos: [], description: '', loc: null, reportedAt: t, createdBy: Auth.user ? Auth.user.id : '', reporter: Auth.user ? Auth.user.name : '', pax: null,
+      photos: [], description: '', loc: null, reportedAt: t, createdBy: Auth.user ? Auth.user.id : '', reporter: Auth.user ? uName(Auth.user) : '', pax: null,
       due: 'd3', dueDate: null, status: 'created', hold: null, completion: null, verified: null,
       journal: [], deleted: false, createdAt: t
     }, obj);
@@ -220,7 +229,7 @@ const Store = {
   /* A technician in charge opens a "Created" job: it goes "In progress" automatically */
   markSeen(j) {
     if (!j || j.deleted || j.status !== 'created' || !Auth.user || !this.isInCharge(j, Auth.user)) return false;
-    this.setStatus(j.id, 'in_progress', 'Seen by ' + Auth.user.name);
+    this.setStatus(j.id, 'in_progress', 'Seen by ' + uName(Auth.user));
     return true;
   },
   putOnHold(id, hold) {

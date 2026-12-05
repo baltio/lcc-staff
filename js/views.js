@@ -39,7 +39,7 @@ function heroHTML(sub) {
   const h = new Date().getHours();
   const hello = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   return `<div class="hero photo"><img class="hero-mono" src="img/logo/monogramme-blanc.png" alt="">
-    <div class="hero-user">${avatarHTML(u, 'lg')}<div><h1>${hello}, ${esc(u.name.split(' ')[0])}</h1>
+    <div class="hero-user">${avatarHTML(u, 'lg')}<div><h1>${hello}${hasName(u) ? ', ' + esc(u.name.split(' ')[0]) : ''}</h1>
     <div class="hero-date">${esc(funcLabel(u.func))} · ${new Date().toLocaleDateString(I18n.locale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div></div>
     ${sub ? `<div class="quick">${sub}</div>` : ''}</div>`;
 }
@@ -78,9 +78,9 @@ Views.homeManager = () => {
   const sc = App.filters.s === 'all' ? null : Store.scopeOf();
   const byTrade = (sc || TRADES).map(t => { const L = act.filter(j => j.trade === t); return { key: t, label: funcIcon(t) + ' ' + funcLabel(t), n: L.length, late: L.filter(j => Store.isLate(j)).length }; }).filter(r => r.n);
   const unassigned = act.filter(j => !j.trade && !(j.assignees || []).length);
-  const byTech = Store.techniciansOf().filter(u => !sc || sc.includes(u.func)).map(u => { const L = act.filter(j => (j.assignees || []).includes(u.id)); return { key: u.id, label: esc(u.name), n: L.length, late: L.filter(j => Store.isLate(j)).length }; }).filter(r => r.n);
+  const byTech = Store.techniciansOf().filter(u => !sc || sc.includes(u.func)).map(u => { const L = act.filter(j => (j.assignees || []).includes(u.id)); return { key: u.id, label: esc(uName(u)), n: L.length, late: L.filter(j => Store.isLate(j)).length }; }).filter(r => r.n);
   $('#view').innerHTML = `
-    ${heroHTML('<a class="btn primary" href="#/new">＋ New job</a><a class="btn" href="#/reports">🖨 Work lists</a><a class="btn" href="#/crew">👥 Crew</a>')}
+    ${heroHTML('<a class="btn primary" href="#/new">＋ New job</a><a class="btn" href="#/reports">🖨 Work lists</a>' + (Auth.canAdmin() ? '<a class="btn" href="#/crew">👥 Crew</a>' : ''))}
     ${scopeBarHTML()}
     <div class="kpis">
       <a class="kpi" href="#/jobs?v=active"><div class="v">${act.length}</div><div class="l">Active jobs</div></a>
@@ -163,7 +163,7 @@ Views.jobs = (params, selId) => {
       <div class="filters">
         <select id="fp"><option value="">All priorities</option><option value="urgent" ${F.p === 'urgent' ? 'selected' : ''}>HZD + PAX</option>${PRIO_KEYS.map(k => `<option value="${k}" ${F.p === k ? 'selected' : ''}>${PRIOS[k].label}</option>`).join('')}</select>
         ${prof !== 'service' ? `<select id="ft"><option value="">All persons in charge</option>${TRADES.map(t => `<option value="${t}" ${F.t === t ? 'selected' : ''}>${funcLabel(t)}</option>`).join('')}</select>` : ''}
-        ${mgr ? `<select id="fa"><option value="">All technicians</option>${Store.techniciansOf().map(u => `<option value="${u.id}" ${F.a === u.id ? 'selected' : ''}>${esc(u.name)} — ${esc(funcLabel(u.func))}</option>`).join('')}</select>` : ''}
+        ${mgr ? `<select id="fa"><option value="">All technicians</option>${Store.techniciansOf().map(u => `<option value="${u.id}" ${F.a === u.id ? 'selected' : ''}>${esc(Store.userLabel(u.id))}</option>`).join('')}</select>` : ''}
         <select id="fdeck"><option value="">All decks</option>${(Pack.available() ? Pack.decks() : DECK_ORDER).slice().reverse().map(d => `<option value="${d}" ${F.deck === d ? 'selected' : ''}>${DECK_LABEL(d)}</option>`).join('')}</select>
       </div>
       <div class="row" style="margin-bottom:.5rem"><span class="muted small" id="fcount"></span><span class="spacer"></span>${mgr ? '<button class="btn sm" id="fexport">🖨 Export this list</button>' : ''}</div>

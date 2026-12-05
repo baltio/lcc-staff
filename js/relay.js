@@ -91,6 +91,7 @@ const Sync = {
       const start = JSON.parse(startJSON);
       const base = (await DB.get('base')) || {};
       let remote = await Relay.call('get');
+      if (remote && remote.account) Settings.set('driveAccount', remote.account);
       let merged = null, rev = 0;
       for (let i = 0; i < 5; i++) {
         const rd = remote.data;

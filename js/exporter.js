@@ -170,7 +170,7 @@ const Exporter = {
     return false;
   },
 
-  author() { return Auth.user ? Auth.user.name + ' (' + funcLabel(Auth.user.func) + ')' : ''; },
+  author() { return Auth.user ? Store.userLabel(Auth.user.id) : ''; },
   /* Export / send dialog: PDF, Word, e-mail (crew with an e-mail address), share */
   dialog(makeDoc, { title = 'Export / send', to = [], subject = '' } = {}) {
     const contacts = Store.users().filter(c => c.email);
@@ -181,7 +181,7 @@ const Exporter = {
         ${navigator.share ? '<button class="btn" data-x="share">📤 Share (Gmail, WhatsApp…)</button>' : ''}
       </div>
       <h3>Send by e-mail</h3>
-      ${contacts.length ? `<div class="chips" id="ex-to">${contacts.map(c => `<button type="button" class="chip ${to.includes(c.id) ? 'on' : ''}" data-id="${esc(c.id)}">${esc(c.name)} — ${esc(funcLabel(c.func))}</button>`).join('')}</div>` : '<p class="muted small">No crew member with an e-mail address (Crew page).</p>'}
+      ${contacts.length ? `<div class="chips" id="ex-to">${contacts.map(c => `<button type="button" class="chip ${to.includes(c.id) ? 'on' : ''}" data-id="${esc(c.id)}">${esc(Store.userLabel(c.id))}</button>`).join('')}</div>` : '<p class="muted small">No crew member with an e-mail address (Crew page).</p>'}
       <label class="f">Other addresses (comma separated)</label>
       <input type="text" id="ex-more" placeholder="name@example.com">
       <p class="muted small">The e-mail opens in your mail app with the text. To include the photos, use “Share” (phone) or attach the Word / PDF file.</p>

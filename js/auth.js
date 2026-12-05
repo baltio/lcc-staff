@@ -21,6 +21,8 @@ const Auth = {
 
   profile() { return profileOf(this.user); },
   isManager() { return this.profile() === 'manager'; },
+  /* profiles, PINs and devices: Staff Captain, Chief Engineer, Admin */
+  canAdmin() { return this.isManager() && ADMIN_FUNCS.includes(this.user.func); },
   lockMinutes() { return Settings.get('autoLock', 15); }, // 0 = never
 
   /* session kept across a reload, until the auto-lock delay */
@@ -191,8 +193,9 @@ const Lock = {
       <div class="lock-body">
         <h2>Who is signing in?</h2>
         ${users.length > 8 ? `<input type="search" id="lk-q" placeholder="Search a name or function" value="${esc(this.q)}">` : ''}
-        <div id="lk-tiles">${groups.map(([p, L]) => `<h3>${PROFILES[p].label}</h3><div class="tiles">${L.map(u => `<button class="tile" data-u="${u.id}" data-s="${esc(norm(u.name + ' ' + funcLabel(u.func)))}">${avatarHTML(u, 'lg')}<b>${esc(u.name)}</b><span>${esc(funcLabel(u.func))}</span></button>`).join('')}</div>`).join('')}</div>
+        <div id="lk-tiles">${groups.map(([p, L]) => `<h3>${PROFILES[p].label}</h3><div class="tiles">${L.map(u => `<button class="tile" data-u="${u.id}" data-s="${esc(norm((u.name || '') + ' ' + funcLabel(u.func)))}">${avatarHTML(u, 'lg')}<b>${esc(uName(u))}</b><span>${esc(uSub(u))}</span></button>`).join('')}</div>`).join('')}</div>
         <div class="lock-lang">${[['en', 'English'], ['fr', 'Français']].map(([k, l]) => `<button class="chip ${I18n.lang === k ? 'on' : ''}" data-lang="${k}" translate="no">${l}</button>`).join('')}</div>
+        <div class="lock-install">${Install.btn('sm')}</div>
         ${Relay.demo() ? '<p class="small lock-note">Demo mode — data stays on this device. PIN of every demo profile: <b>1234</b>.</p>' : ''}
       </div>`;
     $$('.tile', root).forEach(b => b.onclick = () => this.pinScreen(Store.user(b.dataset.u)));
@@ -209,7 +212,7 @@ const Lock = {
   pinScreen(u) {
     const root = $('#lock');
     root.innerHTML = `${this.head()}<div class="lock-body pin-box">
-      <div class="pin-who">${avatarHTML(u, 'xl')}<b>${esc(u.name)}</b><span>${esc(funcLabel(u.func))}</span></div>
+      <div class="pin-who">${avatarHTML(u, 'xl')}<b>${esc(uName(u))}</b><span>${esc(uSub(u))}</span></div>
       ${pinPadHTML()}</div>`;
     const box = $('.pin-box', root);
     bindPinPad(box, async pin => {
@@ -231,7 +234,7 @@ const Lock = {
       <p>Open the <b>invitation link</b> sent by a manager (WhatsApp, e-mail or QR code) on this device. It looks like:<br><span class="small mono">https://baltio.github.io/lcc-staff/#/join?r=…&amp;t=…</span></p>
       <label class="f" for="jn-l">Or paste the link here</label>
       <input type="text" id="jn-l" placeholder="https://…#/join?r=…&t=…">
-      <div class="btn-row mt"><button class="btn primary" id="jn-go">Link this device</button></div>
+      <div class="btn-row mt"><button class="btn primary" id="jn-go">Link this device</button>${Install.btn()}</div>
       <hr>
       <p class="small">Just looking? <button class="btn sm" id="jn-demo">Try the demo</button> <span class="muted">(example data, stays on this device)</span></p>
     </div></div>`;

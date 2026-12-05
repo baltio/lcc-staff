@@ -452,3 +452,4 @@ body.locked{overflow:hidden}
 .scope-bar{margin:.2rem 0 .8rem}
 .scope-bar .chip{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.15rem .55rem}
 .scope-bar .sc-t{font-weight:400;font-size:.92em;opacity:.9}
+.lock-install{text-align:center;margin-top:.8rem}
