@@ -242,8 +242,10 @@ const Migration = {
 
 /* ---------- Demo (no relay: data stays on this device) ---------- */
 const Demo = {
+  VERSION: 3, // raise when the demo crew or sample jobs change: older demos on devices are rebuilt
   async create() {
     Settings.set('demo', true);
+    Settings.set('demoVersion', this.VERSION);
     const t = nowISO();
     const ids = {};
     Object.keys(FUNCTIONS).forEach(f => { const n = DEFAULT_NAMES[f] || ''; const id = 'u_' + f; ids[f] = id; Store.data.users[id] = { id, name: n, func: f, icon: '', photo: '', email: '', active: true, createdAt: t, updatedAt: t }; });

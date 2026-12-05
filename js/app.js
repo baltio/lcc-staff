@@ -232,6 +232,8 @@ const App = {
     I18n.start();
     try { const r = await fetch('staff-config.json', { cache: 'no-store' }); if (r.ok) window.LCC_CONFIG = await r.json(); } catch (e) {}
     await Store.load();
+    // a demo made by an older version (other crew list): rebuild it
+    if (Relay.demo() && Settings.get('demoVersion') !== Demo.VERSION) { await Store.wipeLocal(); localStorage.removeItem('lcc.m.session'); await Demo.create(); }
     Pack.load().catch(() => {});
     $('#btn-menu').onclick = () => { $('#drawer').hidden = false; };
     $('#drawer').onclick = e => { if (e.target.id === 'drawer' || e.target.closest('a')) $('#drawer').hidden = true; };
