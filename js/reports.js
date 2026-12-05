@@ -19,7 +19,8 @@ const Reports = {
       ['Reported by', (j.reporter || Store.userName(j.createdBy)) + ' — ' + fmtDateTime(j.reportedAt)],
       ['Created by', Store.userLabel(j.createdBy)],
       ['Due', fmtDate(j.dueDate) + (Store.isLate(j) ? ' (overdue)' : '')],
-      ['Technician(s)', (j.assignees || []).map(x => Store.userLabel(x)).join(', ') || '—']
+      ['Technician(s)', (j.assignees || []).map(x => Store.userLabel(x)).join(', ') || '—'],
+      ...(Store.isPax(j) && j.status === 'completed' ? [['Guest informed', j.paxInformed ? fmtDateTime(j.paxInformed.date) + ' — ' + Store.userName(j.paxInformed.by) : 'not yet']] : [])
     ] });
     if (j.description) { blocks.push({ t: 'h', text: 'Description' }, { t: 'p', text: j.description }); }
     if (j.instructions) { blocks.push({ t: 'h', text: 'Instructions' }, { t: 'p', text: j.instructions }); }
@@ -62,6 +63,14 @@ const Reports = {
       }
     }
     return { title: 'Work list — ' + name, subtitle: 'Work list', filename: 'Work_list_' + name + '_' + todayISO(), blocks };
+  },
+
+  /* several jobs chosen by a manager: a summary table, then the full sheet of each job (one per page) */
+  async selectionDoc(L) {
+    const title = I18n.tr('Selected jobs');
+    const blocks = [{ t: 'title', text: title, sub: fmtDate(todayISO()) + ' · ' + L.length + ' job(s)' }, { t: 'table', raw: [2], head: this.head, rows: L.map(j => this.jobRow(j)) }];
+    for (const j of L) { const d = await this.jobDoc(j); blocks.push({ t: 'pb' }, ...d.blocks); }
+    return { title: 'Selected jobs (' + L.length + ')', subtitle: 'Job sheets', filename: 'Jobs_' + L.slice(0, 4).map(j => j.num).join('_') + (L.length > 4 ? '_etc' : '') + '_' + todayISO(), blocks };
   },
 
   listDoc(L, title) {

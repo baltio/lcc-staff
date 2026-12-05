@@ -75,6 +75,11 @@ const Auth = {
   },
   async login(uid, pin) {
     if (Date.now() < this.waitUntil) return { error: 'Too many wrong PINs on this device. Wait ' + Math.ceil((this.waitUntil - Date.now()) / 1000) + ' s.' };
+    // PIN already checked on this device: sign in at once (works offline), the relay confirms it in the background
+    if (await this.verifyLocal(uid, pin) === true) {
+      if (Relay.configured() && navigator.onLine) this.recheck(uid, pin);
+      return this.enter(uid, pin);
+    }
     if (Relay.configured() && navigator.onLine) {
       try {
         await Relay.call('login', { uid, pin }, { timeout: 25000 });
@@ -88,6 +93,15 @@ const Auth = {
     if (ok === true) return this.enter(uid, pin);
     if (ok === false) { this.fail(); return { error: 'Wrong PIN.' }; }
     return { error: Relay.demo() ? 'No PIN for this profile.' : 'First sign-in on this device: the network is needed once.' };
+  },
+  /* background check after a quick local sign-in: if a manager changed or reset the PIN meanwhile, sign out */
+  async recheck(uid, pin) {
+    try { await Relay.call('login', { uid, pin }, { timeout: 30000 }); }
+    catch (e) {
+      if (e.network || !['pin', 'locked', 'nopin'].includes(e.code)) return;
+      const pv = Settings.get('pv', {}) || {}; delete pv[uid]; Settings.set('pv', pv);
+      if (this.user && this.user.id === uid) { this.lock(); toast(I18n.tr('Your PIN has changed: sign in again with the new PIN.'), 'err', 8000); }
+    }
   },
   fail() { this.fails++; if (this.fails % 5 === 0) this.waitUntil = Date.now() + 30000; },
   enter(uid, pin) {

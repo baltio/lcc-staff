@@ -33,6 +33,7 @@ const Exporter = {
         case 'imgs': return `<div>${b.items.filter(Boolean).map(i => `<figure style="width:${b.width || 48}%;margin-right:1%"><img src="${i.src}" alt="">${i.caption ? `<figcaption>${esc(i.caption)}</figcaption>` : ''}</figure>`).join('')}</div>`;
         case 'list': return `<ul>${b.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
         case 'sep': return '<hr style="border:0;border-top:1px solid #ccc;margin:10px 0">';
+        case 'pb': return '<div class="pd-pb" style="break-before:page;page-break-before:always"></div>';
       }
       return '';
     }).join('\n');
@@ -64,6 +65,7 @@ const Exporter = {
         case 'list': b.items.forEach(i => out.push('- ' + i)); break;
         case 'imgs': if (b.items.length) out.push('(' + b.items.length + ' picture(s) in the attached document)'); break;
         case 'sep': out.push('—'); break;
+        case 'pb': out.push('', '════════════════════', ''); break;
       }
     });
     out.push('', '--', this.author() + ' — Le Commandant Charcot');
@@ -125,6 +127,7 @@ const Exporter = {
           break;
         }
         case 'sep': body += para(''); break;
+        case 'pb': body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'; break;
       }
     });
     body += para(run('Issued by ' + this.author() + ' — LCC Maintenance v' + APP_VERSION, { color: '#888888', sz: 16 }));

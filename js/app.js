@@ -39,7 +39,8 @@ const BOTTOM = {
 };
 
 const App = {
-  filters: { q: '', v: '', p: '', t: '', a: '', deck: '', s: 'mine' },
+  filters: { q: '', v: [], cat: [], lvl: [], t: [], a: [], deck: [], s: 'mine' },
+  _pick: null,
   selected: null,
   prefill: null,
   cleanup: null,
@@ -175,6 +176,7 @@ const App = {
     else this.renderNav();
   },
   notifyNewJobs() {
+    this.notifyPax();
     const u = Auth.user;
     if (!u || profileOf(u) === 'service') return;
     const key = 'lcc.m.seen.' + u.id;
@@ -185,6 +187,16 @@ const App = {
     const fresh = known ? mine.filter(j => !seen.has(j.id) && j.createdBy !== u.id) : [];
     localStorage.setItem(key, JSON.stringify(mine.map(j => j.id).concat([...seen].filter(id => Store.job(id) && Store.isActive(Store.job(id)))).slice(-500)));
     fresh.forEach(j => this.notify((profileOf(u) === 'manager' ? (jobCat(j) ? '⚠ ' + PRIOS[jobCat(j)].label + ' job: ' : '🛠 New job: ') : '🛠 New job: ') + j.title, inChargeText(j) + ' · due ' + fmtDate(j.dueDate), j.id));
+  },
+  notifyPax() {
+    const u = Auth.user;
+    if (!u || !['reception', 'hotel_manager'].includes(u.func)) return;
+    const key = 'lcc.m.paxseen.' + u.id;
+    const L = Store.jobs().filter(j => Store.toInform(j));
+    const known = localStorage.getItem(key);
+    const seen = new Set(JSON.parse(known || '[]'));
+    if (known) L.filter(j => !seen.has(j.id)).forEach(j => this.notify('🛎 ' + I18n.tr('Guest to inform') + ': ' + j.title, Store.paxText(j.pax) || j.num, j.id));
+    localStorage.setItem(key, JSON.stringify(L.map(j => j.id).slice(-300)));
   },
   async notify(title, body, jobId) {
     toast(title, '', 6000);

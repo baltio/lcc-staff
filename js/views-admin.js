@@ -98,16 +98,7 @@ Views.devices = async () => {
     <p class="small muted">A device (ship PC, phone, tablet) can use LCC Maintenance only after opening an <b>invitation link</b>. Create one link per device or per group of devices; revoke it when a device is lost or leaves the ship.</p>
     <div class="btn-row"><button class="btn primary" id="dv-add">＋ New invitation link</button></div>
     <div id="dv-list" class="mt"><p class="muted">Loading…</p></div></div>`;
-  $('#dv-add').onclick = async () => {
-    const name = await promptBox('Name of the device(s)', '', { placeholder: 'e.g. Reception PC, Plumber phone, Crew phones' });
-    if (!name) return;
-    const auth = await Auth.adminAuth(); if (!auth) return;
-    try {
-      const r = await Relay.call('deviceAdd', { auth, name });
-      Views.linkDialog(name, r.link);
-      Views.devices();
-    } catch (e) { if (e.code === 'auth') Auth.pin = null; toast(e.message, 'err', 6000); }
-  };
+  $('#dv-add').onclick = async () => { if (await Views.newInvite()) Views.devices(); };
   if (Relay.demo()) { $('#dv-list').innerHTML = '<p class="muted">Demo mode: no relay, no device links.</p>'; return; }
   const auth = await Auth.adminAuth();
   if (!auth) { $('#dv-list').innerHTML = '<p class="muted">PIN needed.</p>'; return; }
@@ -121,8 +112,23 @@ Views.devices = async () => {
     });
   } catch (e) { if (e.code === 'auth') Auth.pin = null; $('#dv-list').innerHTML = `<p class="muted">${esc(e.network ? 'Network needed to list the devices.' : e.message)}</p>`; }
 };
+/* new invitation link (managers): name the device(s), the relay gives the link */
+Views.newInvite = async () => {
+  if (Relay.demo()) { toast('Demo mode: no relay, no device links.', 'err'); return false; }
+  const name = await promptBox('Name of the device(s)', '', { placeholder: 'e.g. Reception PC, Plumber phone, Crew phones' });
+  if (!name) return false;
+  const auth = await Auth.adminAuth(); if (!auth) return false;
+  try {
+    const r = await Relay.call('deviceAdd', { auth, name });
+    Views.linkDialog(name, r.link);
+    return true;
+  } catch (e) { if (e.code === 'auth') Auth.pin = null; toast(e.network ? 'Network needed.' : e.message, 'err', 6000); return false; }
+};
+/* address of the app itself (no invitation inside): to open it on another PC / phone */
+const appURL = () => location.origin + location.pathname.replace(/index\.html$/, '');
 Views.linkDialog = (name, link) => {
   const body = el(`<div><p>Open this link <b>on the device</b> “${esc(name)}” (Chrome), then install the app (⋮ › Install / Add to home screen).</p>
+    <div class="qr-box">${QR.svg(link, { px: 240, label: 'Invitation link' })}<span class="small muted">Smartphone or tablet: scan this code with the camera.</span></div>
     <textarea readonly style="min-height:90px;font-size:.8rem" id="lk-t">${esc(link)}</textarea>
     <div class="btn-row mt"><button class="btn primary" id="lk-c">⧉ Copy</button>${navigator.share ? '<button class="btn" id="lk-s">📤 Share</button>' : ''}<a class="btn" href="mailto:?subject=${encodeURIComponent(APP_NAME + ' — device link')}&body=${encodeURIComponent(link)}">✉ E-mail</a></div>
     <p class="small muted">Keep this link within the crew: anyone who has it can reach the jobs (a PIN is still needed to sign in).</p></div>`);
@@ -188,6 +194,19 @@ Views.settings = () => {
         <div class="btn-row mt"><button class="btn" id="st-sync">⟳ Sync now</button><button class="btn" id="st-upd">✨ Check for updates</button><button class="btn" id="st-pack">⌖ Ship plan</button>${Install.btn()}</div>
         <div class="btn-row mt"><button class="btn danger" id="st-unlink">⏏ Unlink this device</button></div>
       </div>
+      <div class="card"><h2>Share the app</h2>
+        <p class="small muted">Address of LCC Maintenance, to open it on another PC, smartphone or tablet:</p>
+        <div class="share-row"><div class="qr-box sm">${QR.svg(appURL(), { px: 150, label: 'LCC Maintenance' })}<span class="small muted">Scan with the phone camera</span></div>
+        <div class="grow"><input type="text" readonly id="st-url" value="${esc(appURL())}" translate="no" onclick="this.select()">
+        <div class="btn-row mt"><button class="btn primary" id="st-ucp">⧉ Copy the link</button>${navigator.share ? '<button class="btn" id="st-ush">📤 Share</button>' : ''}<a class="btn" href="mailto:?subject=${encodeURIComponent(APP_NAME)}&body=${encodeURIComponent(appURL())}">✉ E-mail</a></div></div></div>
+        <ul class="small share-help">
+          <li><b>Another person on this device:</b> lock it (padlock) and sign in with their profile and PIN. Nothing to install.</li>
+          <li><b>A new PC or smartphone:</b> open this address and install the app. The first time, the device must be linked to the ship with an <b>invitation link</b> given by a manager.</li>
+        </ul>
+        ${Auth.canAdmin() && !Relay.demo() ? '<button class="btn" id="st-inv">＋ New invitation link</button>' : Relay.demo() ? '' : '<p class="small muted">Ask the Staff Captain, the Chief Engineer or the Admin for an invitation link.</p>'}
+      </div>
+      <div class="card"><h2>User guide</h2><p class="small muted">One page to explain LCC Maintenance to the crew: print it or send it.</p>
+        <a class="btn" href="guide-lcc-maintenance.pdf" target="_blank" rel="noopener">📄 User guide (PDF)</a></div>
       ${Auth.isManager() ? `<div class="card"><h2>Former LCC Staff data</h2><p class="small muted">Imports the fiches of LCC Staff (version 1) found on this device as jobs.</p><button class="btn" id="st-v1">⇪ Import LCC Staff fiches</button></div>` : ''}
     </div></div>`;
   $$('#st-th .chip').forEach(c => c.onclick = () => { App.setTheme(c.dataset.t); Views.settings(); });
@@ -211,6 +230,9 @@ Views.settings = () => {
     await Relay.unlink(); Auth.lock(); location.hash = '#/home';
   };
   const v1 = $('#st-v1'); if (v1) v1.onclick = () => Migration.run();
+  $('#st-ucp').onclick = async () => { try { await navigator.clipboard.writeText(appURL()); } catch (e) { $('#st-url').select(); document.execCommand('copy'); } toast('Link copied', 'ok'); };
+  const sh = $('#st-ush'); if (sh) sh.onclick = () => navigator.share({ title: APP_NAME, text: APP_NAME + ' — Le Commandant Charcot', url: appURL() }).catch(() => {});
+  const inv = $('#st-inv'); if (inv) inv.onclick = () => Views.newInvite();
 };
 
 /* ---------- LCC Staff v1 → jobs ---------- */

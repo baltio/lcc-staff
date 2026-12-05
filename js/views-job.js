@@ -112,6 +112,9 @@ JobView.detail = (id, container) => {
     </div></div>
     ${j.status === 'on_hold' && j.hold ? `<div class="card hold-card"><h2>⏸ On hold</h2><dl class="kv"><dt>Reason</dt><dd>${esc(j.hold.reason)}</dd>${j.hold.details ? `<dt>Details</dt><dd class="prewrap" translate="no">${esc(j.hold.details)}</dd>` : ''}${j.hold.part ? `<dt>Spare part</dt><dd>${esc([j.hold.part.designation, j.hold.part.supplier, j.hold.part.order && 'order ' + j.hold.part.order].filter(Boolean).join(' — '))}</dd>` : ''}${j.hold.eta ? `<dt>Expected</dt><dd>${fmtDate(j.hold.eta)}${Store.isHoldLate(j) ? ' <span class="badge late">late</span>' : ''}</dd>` : ''}<dt>Since</dt><dd>${fmtDateTime(j.hold.since)} — ${esc(Store.userName(j.hold.by))}</dd></dl></div>` : ''}
     ${c ? `<div class="card done-card"><h2>✔ Completed</h2><dl class="kv"><dt>On</dt><dd>${fmtDateTime(c.date)}</dd><dt>By</dt><dd>${esc(Store.userLabel(c.by))}</dd>${c.parts ? `<dt>Parts used</dt><dd>${esc(c.parts)}</dd>` : ''}${j.verified ? `<dt>Checked</dt><dd>${fmtDateTime(j.verified.date)} — ${esc(Store.userName(j.verified.by))}${j.verified.note ? '<br>' + esc(j.verified.note) : ''}</dd>` : ''}</dl><h3>Work done</h3><p class="prewrap" translate="no">${esc(c.work || '—')}</p>${c.photo ? `<img data-blob="${c.photo}" class="after-ph" alt="After">` : ''}</div>` : ''}
+    ${Store.isPax(j) && j.status === 'completed' && !j.deleted ? (j.paxInformed
+      ? `<div class="card pax-card ok"><h2>✔ Guest informed</h2><p>${fmtDateTime(j.paxInformed.date)} — ${esc(Store.userLabel(j.paxInformed.by))}${j.paxInformed.note ? `<br><span class="prewrap" translate="no">${esc(j.paxInformed.note)}</span>` : ''}</p></div>`
+      : `<div class="card pax-card"><h2>🛎 Guest to inform</h2><p>${esc(Store.paxText(j.pax) || 'Passenger job completed.')}</p>${Store.can('inform', j) ? '<button class="btn ok" data-a="inform">✔ Guest informed</button>' : '<p class="small muted">Reception will inform the guest.</p>'}</div>`) : ''}
     <div class="card"><h2>History</h2><ul class="journal">${j.journal.slice().reverse().map(e => `<li><span class="dot ${e.type}"></span><div><div class="when">${fmtDateTime(e.date)} · ${esc(e.author || '')}</div><div class="txt">${esc(e.text)}</div>${e.photo ? `<img data-blob="${e.photo}" alt="">` : ''}</div></li>`).join('')}</ul></div>`;
   const C = container;
   const rerender = () => { if (inPane) { JobView.detail(id, container); const card = $(`#flist .fcard[data-id="${id}"]`); if (card) card.outerHTML = jobCard(Store.job(id), true); } else App.render(); };
@@ -141,12 +144,18 @@ JobView.detail = (id, container) => {
     assign: () => JobView.assignDialog(id, rerender),
     send: () => Exporter.dialog(() => Reports.jobDoc(j), { title: 'Export / send ' + j.num, to: (j.assignees || []).slice(), subject: `[${j.num}] ${prioText(j)} — ${j.title}` }),
     delete: async () => { if (await confirmBox('Delete this job? A manager can restore it (Jobs › Deleted).', 'Delete', true)) { Store.softDelete(id, true); App.selected = null; App.go('#/jobs'); } },
-    restore: () => { Store.softDelete(id, false); rerender(); }
+    restore: () => { Store.softDelete(id, false); rerender(); },
+    inform: () => informGuest(id, rerender)
   };
   $$('[data-a]', C).forEach(b => b.onclick = () => act[b.dataset.a]());
 };
 
 /* ---------- Dialogs ---------- */
+async function informGuest(id, done) {
+  const n = await promptBox('Guest informed — note (optional)', '', { multiline: true, placeholder: 'e.g. phoned the cabin, guest satisfied' });
+  if (n == null) return;
+  Store.paxInformed(id, n.trim()); toast('Guest informed ✔', 'ok'); done && done();
+}
 JobView.completeDialog = (id, done) => {
   const j = Store.job(id);
   let photo = null;
@@ -242,6 +251,7 @@ JobView.edit = (id) => {
       <div class="with-mic"><input type="text" id="fe-title" value="${esc(D.title)}" placeholder="e.g. Leak under washbasin cabin 412" maxlength="140"></div>
       <label class="f">Person in charge</label>
       <div class="chips" id="fe-trade"><button type="button" class="chip ${!D.trade ? 'on' : ''}" data-v="">❔ Don't know</button>${TRADES.map(t => `<button type="button" class="chip ${D.trade === t ? 'on' : ''}" data-v="${t}">${funcIcon(t)} ${funcLabel(t)}</button>`).join('')}</div>
+      <div id="fe-sugg" class="sugg" hidden></div>
       <label class="f">Category *</label>
       <div class="chips" id="fe-cat">${CATS.map(k => `<button type="button" class="chip prc pr-${k} ${D.cat === k ? 'on' : ''}" data-v="${k}" title="${esc(PRIOS[k].long)}">${PRIOS[k].label}</button>`).join('')}</div>
       <label class="f">Priority <span class="muted small">(optional — Low by default)</span></label>
@@ -262,6 +272,7 @@ JobView.edit = (id) => {
       <div class="with-mic"><textarea id="fe-ins" placeholder="For the technician: access, safety, key, contact, parts…">${esc(D.instructions || '')}</textarea></div>
       <label class="f">Location</label>
       <div id="fe-loc"></div>
+      <div id="fe-dup" class="dup-warn" hidden></div>
       <div class="grid grid-2">
         <div><label class="f" for="fe-rpb">Reported by</label><input type="text" id="fe-rpb" list="fe-rpbl" value="${esc(D.reporter || '')}" placeholder="Who saw the problem? (empty = you)"><datalist id="fe-rpbl">${Store.users().map(u => `<option value="${esc(uName(u))}">${esc(uSub(u))}</option>`).join('')}${REPORTERS.map(r => `<option value="${I18n.tr(r)}">`).join('')}</datalist>
           <div class="chips" id="fe-rpq" style="margin-top:.4rem"><button type="button" class="chip" data-r="${esc(uName(Auth.user))}">🙋 Me</button>${REPORTERS.map(r => `<button type="button" class="chip" data-r="${I18n.tr(r)}">${r}</button>`).join('')}</div>
@@ -275,7 +286,22 @@ JobView.edit = (id) => {
   ['#fe-title', '#fe-desc', '#fe-ins'].forEach(s => attachMic($(s)));
   const single = (sel, key, after) => $$(sel + ' .chip').forEach(c => c.onclick = () => { D[key] = c.dataset.v; $$(sel + ' .chip').forEach(x => x.classList.toggle('on', x === c)); after && after(); });
   const setDue = () => { if (D.due !== 'custom') { D.dueDate = Store.dueDate(($('#fe-rep').value || todayISO()).slice(0, 10), D.due); $('#fe-dd').value = D.dueDate; } };
-  single('#fe-trade', 'trade', () => { D.assignees = D.assignees.filter(x => !D.trade || (Store.user(x) || {}).func === D.trade); drawTech(); });
+  /* typical problems of the chosen trade: one tap fills the title and the category */
+  let sugTitle = '';
+  const drawSugg = () => {
+    const box = $('#fe-sugg'); const L = problemsOf(D.trade);
+    box.hidden = !L.length;
+    box.innerHTML = L.length ? `<span class="small muted">Typical problems — tap to fill in:</span><div class="chips">${L.map((p, i) => `<button type="button" class="chip sm pr-${p.cat}" data-k="${i}" translate="no"><i class="dot"></i>${esc(p.text)}</button>`).join('')}</div>` : '';
+    $$('[data-k]', box).forEach(b => b.onclick = () => {
+      const p = L[+b.dataset.k], t = $('#fe-title'), cur = t.value.trim();
+      if (cur && cur !== sugTitle) { const d = $('#fe-desc'); if (!d.value.includes(cur)) d.value = cur + (d.value ? '\n' + d.value : ''); }
+      t.value = sugTitle = p.text; dupCheck();
+      const c = $(`#fe-cat .chip[data-v=${p.cat}]`); if (c && D.cat !== p.cat) c.click();
+      $$('[data-k]', box).forEach(x => x.classList.toggle('on', x === b));
+    });
+  };
+  single('#fe-trade', 'trade', () => { D.assignees = D.assignees.filter(x => !D.trade || (Store.user(x) || {}).func === D.trade); drawTech(); drawSugg(); dupCheck(); });
+  drawSugg();
   single('#fe-prio', 'priority');
   single('#fe-cat', 'cat', () => { $('#fe-pax').hidden = D.cat !== 'pax' && !paxVal(); if (isNew && D.cat === 'hzd' && D.due !== 'asap' && D.due !== 'custom') $('#fe-due .chip[data-v=asap]').click(); });
   single('#fe-type', 'type');
@@ -307,12 +333,30 @@ JobView.edit = (id) => {
       drawPhotos();
     });
   };
+  /* already reported? same space, same passenger cabin, or a similar title for the same trade */
+  let dups = [];
+  const dupCheck = () => {
+    const box = $('#fe-dup'); if (!box) return;
+    dups = similarJobs({ id: isNew ? null : id, title: $('#fe-title').value, trade: D.trade, loc: D.loc, pax: { cabin: ($('#fe-pxc') || {}).value || '' } });
+    box.hidden = !dups.length;
+    box.innerHTML = dups.length ? `<b>⚠ Possibly already reported</b><ul>${dups.map(({ j, why }) => `<li><button type="button" class="linkbtn" data-dj="${j.id}">${esc(j.num)} — <span translate="no">${ut(j.title)}</span></button> <span class="small muted">${STATUSES[j.status].label} · ${esc(inChargeText(j))} · ${why.map(w => I18n.tr(w)).join(', ')}</span></li>`).join('')}</ul><span class="small muted">Check before creating a new job: you can add a comment or a photo to the existing one.</span>` : '';
+    $$('[data-dj]', box).forEach(b => b.onclick = () => dupPreview(b.dataset.dj));
+  };
+  const dupLater = debounce(dupCheck, 350);
+  const dupPreview = jid => {
+    const j = Store.job(jid);
+    const body = el(`<div>${listHTML([j])}${j.description ? `<p class="prewrap small" translate="no">${esc(j.description)}</p>` : ''}</div>`);
+    Blobs.hydrate(body);
+    $$('a.fcard', body).forEach(a => a.onclick = e => e.preventDefault());
+    openModal({ title: j.num, body, actions: [{ label: 'Open this job', cls: 'primary', onClick: async () => { if (await confirmBox('Discard the form being filled in?', 'Discard', true)) { App.dirtyForm = false; App.go('#/job/' + j.id); } } }, { label: 'Close' }] });
+  };
   const drawLoc = async () => {
+    dupCheck();
     const L = D.loc;
     if (!Pack.available() && !(L && L.deck)) {
       $('#fe-loc').innerHTML = `<input type="text" id="fe-loc-txt" value="${esc(L ? L.zoneName || '' : '')}" placeholder="Place (e.g. cabin 412, laundry, deck 6 port side…)">
         <p class="small muted" style="margin:.3rem 0 0">Ship plan not downloaded yet — <a href="#" id="fe-pack">download it</a>.</p>`;
-      $('#fe-loc-txt').oninput = e => { const v = e.target.value.trim(); D.loc = v ? { zoneName: v, deck: null, x: null, y: null } : null; };
+      $('#fe-loc-txt').oninput = e => { const v = e.target.value.trim(); D.loc = v ? { zoneName: v, deck: null, x: null, y: null } : null; dupLater(); };
       $('#fe-pack').onclick = e => { e.preventDefault(); Pack.askImport(() => drawLoc()); };
       return;
     }
@@ -325,10 +369,12 @@ JobView.edit = (id) => {
     if (L && L.x != null) { const s = await planSnapshot(L, { w: 900, h: 300 }); const im = $('#fe-loc-img'); if (im && s) im.src = s; }
   };
   drawPhotos(); drawLoc(); drawTech();
+  ['#fe-title', '#fe-pxc'].forEach(s => $(s).addEventListener('input', () => dupLater()));
   $('#fe-cancel').onclick = async () => {
     if (await confirmBox('Discard this form?', 'Discard', true)) { App.dirtyForm = false; history.length > 1 ? history.back() : App.go('#/home'); }
   };
-  $('#fe-save').onclick = () => {
+  $('#fe-save').onclick = async () => {
+    if (isNew && dups.length && !(await confirmBox(I18n.tr('Possibly already reported:') + ' ' + dups.map(d => d.j.num).join(', ') + '. ' + I18n.tr('Create a new job anyway?'), 'Create anyway'))) { $('#fe-dup').scrollIntoView({ block: 'center' }); return; }
     D.title = $('#fe-title').value.trim();
     D.description = $('#fe-desc').value.trim();
     D.instructions = $('#fe-ins').value.trim();
@@ -351,6 +397,29 @@ JobView.edit = (id) => {
     App.go('#/job/' + j.id, true);
   };
 };
+
+/* Open jobs that look like the one being written (never the job itself) */
+function similarJobs({ id, title, trade, loc, pax }) {
+  const words = s => new Set(norm(s).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !['cabin', 'cabine', 'deck', 'pont', 'with', 'avec', 'dans', 'from', 'pour', 'tres', 'very'].includes(w)));
+  const tw = words(title);
+  const place = loc && (loc.zoneId ? loc.deck + '|' + loc.zoneId : norm(loc.zoneName || '').trim());
+  const cabin = norm(pax && pax.cabin).replace(/\D/g, '');
+  const out = [];
+  Store.jobs().forEach(j => {
+    if (j.id === id || !Store.isActive(j)) return;
+    const why = [];
+    const jp = j.loc && (j.loc.zoneId ? j.loc.deck + '|' + j.loc.zoneId : norm(j.loc.zoneName || '').trim());
+    if (place && jp && place === jp) why.push('same space');
+    const jc = norm(j.pax && j.pax.cabin).replace(/\D/g, '');
+    if (cabin && jc && cabin === jc) why.push('same cabin');
+    if (tw.size) {
+      const jw = words(j.title); let common = 0; tw.forEach(w => { if (jw.has(w)) common++; });
+      if (common && (common >= 2 || common / Math.min(tw.size, jw.size || 1) >= 0.6) && (!trade || !j.trade || trade === j.trade)) why.push('similar title');
+    }
+    if (why.length) out.push({ j, why, score: why.length + (why.includes('same space') ? 1 : 0) });
+  });
+  return out.sort((a, b) => b.score - a.score).slice(0, 4);
+}
 
 /* Choose a location on the plan (dialog) */
 function pickLocation(current) {

@@ -47,6 +47,7 @@ const ICONS = {
   camera: '<path d="M3 8.5h4l1.8-2.5h6.4L17 8.5h4v11H3z"/><circle cx="12" cy="13.5" r="3.6"/>',
   eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
   download: '<path d="M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M4 20h16"/>',
+  checks: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12.3l2.8 2.8L16.5 9"/>',
   eject: '<path d="M5 14.5L12 6l7 8.5zM5 19h14"/>',
   /* extra choices for personal icons */
   penguin: '<path d="M12 3c-3 0-4.6 2.6-4.6 5.6 0 1.4-2.4 4-2.4 7.4C5 19 8 21 12 21s7-2 7-5c0-3.4-2.4-6-2.4-7.4C16.6 5.6 15 3 12 3z"/><path d="M9.3 11.5c-.6 1.5-.9 3-.9 4.5 0 2.3 1.6 3.6 3.6 3.6s3.6-1.3 3.6-3.6c0-1.5-.3-3-.9-4.5M10.6 7h.01M13.4 7h.01M11.2 8.8 12 9.6l.8-.8"/>',
@@ -63,7 +64,7 @@ function ico(name, cls = '') {
 }
 
 /* buttons written as "🖨 Text": the leading emoji is swapped for the matching drawn icon (after translation) */
-const EMOJI_ICO = { '🖨': 'printer', '👥': 'crew', '📱': 'phone', '🔑': 'keys', '📷': 'camera', '🙂': 'user', '⟳': 'sync', '✨': 'download', '⏏': 'eject', '👁': 'eye', '📍': 'pin', '⚙': 'gear', '🧭': 'compass', '＋': 'plus' };
+const EMOJI_ICO = { '🖨': 'printer', '👥': 'crew', '📱': 'phone', '🔑': 'keys', '📷': 'camera', '🙂': 'user', '⟳': 'sync', '✨': 'download', '⏏': 'eject', '👁': 'eye', '📍': 'pin', '⚙': 'gear', '🧭': 'compass', '＋': 'plus', '☑': 'checks' };
 const EMOJI_RE = new RegExp(String.raw`^(\s*)(` + Object.keys(EMOJI_ICO).join('|') + String.raw`)\uFE0F?(\s)`, 'u');
 function decorateIcons(root) {
   if (!root || root.nodeType !== 1) return;

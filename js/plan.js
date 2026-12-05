@@ -104,6 +104,14 @@ class PlanView {
     this.bindGestures();
     this.loadDeck();
   }
+  /* new set of pins (filters changed): keeps the deck and the zoom */
+  setPins(pins) {
+    this.o.pins = pins;
+    const counts = {};
+    pins.forEach(p => counts[p.deck] = (counts[p.deck] || 0) + 1);
+    $$('.deck-tabs button', this.c).forEach(b => { $('.n', b).innerHTML = counts[b.dataset.deck] ? counts[b.dataset.deck] + ' ●' : '&nbsp;'; });
+    this.drawOverlay(); this._zoneInfo = false; this.updateInfo();
+  }
   setDeck(d, after) {
     if (d === this.deck) { after && after(); return; }
     this.deck = d;
@@ -152,7 +160,7 @@ class PlanView {
     if (this.o.mode === 'pick') {
       this.info.innerHTML = sel && sel.zoneName ? `📍 <b>${esc(sel.zoneName)}</b> — ${DECK_LABEL(sel.deck)}, MVZ ${sel.mvz ?? '?'}` : `<span class="muted">Tap the plan where the problem is. ${DECK_LABEL(this.deck)}.</span>`;
     } else if (!this._zoneInfo) {
-      this.info.innerHTML = `<span class="muted">${DECK_LABEL(this.deck)} — ${n} active job(s). Tap a pin or a space.</span>`;
+      this.info.innerHTML = `<span class="muted">${DECK_LABEL(this.deck)} — ${n} job(s) shown. Tap a pin or a space.</span>`;
     }
   }
   /* Écran en portrait (téléphone) : le plan est tourné de 90°, l'avant du navire en haut.

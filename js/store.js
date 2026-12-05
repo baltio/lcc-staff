@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.7.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -253,7 +253,7 @@ const Store = {
     const j = this.job(id); if (!j) return;
     j.completion = Object.assign({ date: nowISO(), by: Auth.user ? Auth.user.id : '' }, c);
     const old = j.status;
-    j.status = 'completed'; j.verified = null; j.updatedAt = nowISO();
+    j.status = 'completed'; j.verified = null; j.paxInformed = null; j.updatedAt = nowISO();
     j.journal.push(this.entry('completed', STATUSES[old].label + ' → Completed\n' + (c.work || '') + (c.parts ? '\nParts used: ' + c.parts : ''), c.photo ? { photo: c.photo } : {}));
     this.save();
   },
@@ -266,8 +266,16 @@ const Store = {
   },
   reopen(id, reason) {
     const j = this.job(id); if (!j) return;
-    j.status = 'in_progress'; j.verified = null; j.updatedAt = nowISO();
+    j.status = 'in_progress'; j.verified = null; j.paxInformed = null; j.updatedAt = nowISO();
     j.journal.push(this.entry('status', 'Reopened' + (reason ? '\n' + reason : '')));
+    this.save();
+  },
+  /* passenger follow-up: Reception tells the guest the problem is fixed */
+  paxInformed(id, note = '') {
+    const j = this.job(id); if (!j) return;
+    j.paxInformed = { date: nowISO(), by: Auth.user ? Auth.user.id : '', note };
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('comment', 'Guest informed' + (note ? '\n' + note : '')));
     this.save();
   },
   comment(id, text, photo = null) {
@@ -290,6 +298,8 @@ const Store = {
   /* in charge: named technician, or any technician of the trade when nobody is named */
   isInCharge(j, u) { return !!u && ((j.assignees || []).includes(u.id) || (!(j.assignees || []).length && !!j.trade && j.trade === u.func)); },
   toVerify(j) { return j.status === 'completed' && !j.verified && !j.deleted; },
+  isPax(j) { return jobCat(j) === 'pax' || !!(j.pax && (j.pax.name || j.pax.cabin)); },
+  toInform(j) { return this.isPax(j) && j.status === 'completed' && !j.deleted && !j.paxInformed; },
   sort(list) {
     const k = j => [this.isActive(j) ? 0 : 1, prioRank(j), j.dueDate || '9999'];
     return list.slice().sort((a, b) => { const A = k(a), B = k(b); return A[0] - B[0] || A[1] - B[1] || A[2].localeCompare(B[2]); });
@@ -301,7 +311,8 @@ const Store = {
     const all = this.jobs();
     if (p === 'manager') return all;
     if (p === 'technician') return all.filter(j => j.trade === u.func || (j.assignees || []).includes(u.id) || j.createdBy === u.id);
-    return all.filter(j => j.createdBy === u.id);
+    // Reception follows every passenger job, to keep the guest informed
+    return all.filter(j => j.createdBy === u.id || (u.func === 'reception' && this.isPax(j)));
   },
   /* trades a manager follows by default; null = all */
   scopeOf(u = Auth.user) {
@@ -318,6 +329,7 @@ const Store = {
     if (p === 'manager') return true;
     switch (action) {
       case 'create': case 'comment': return true;
+      case 'inform': return !!j && (u.func === 'reception' || j.createdBy === u.id);
       case 'edit': return !!j && j.createdBy === u.id && j.status === 'created';
       case 'work': return p === 'technician' && !!j && (j.trade === u.func || (j.assignees || []).includes(u.id));
     }
