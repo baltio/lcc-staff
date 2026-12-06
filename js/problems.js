@@ -83,14 +83,21 @@ const PROBLEMS = {
     ['crew', 'Personal protective equipment worn out', 'EPI usé'],
     ['crew', 'First-aid kit incomplete', 'Trousse de secours incomplète']
   ],
-  osseo: [
-    ['hzd', 'Oil or chemical leak / sheen on the water', 'Fuite d\'huile ou de produit / irisation sur l\'eau'],
-    ['crew', 'Waste sorting not respected / garbage room full', 'Tri des déchets non respecté / local poubelles plein'],
+  security: [
     ['hzd', 'Restricted-area door not locking', 'Porte de zone réglementée qui ne se verrouille pas'],
     ['hzd', 'Security seal or padlock broken', 'Scellé ou cadenas de sûreté cassé'],
+    ['crew', 'Security camera / access badge faulty', 'Caméra de sûreté / badge d\'accès défectueux'],
+    ['hzd', 'Gangway access control faulty (scanner, turnstile)', 'Contrôle d\'accès de la coupée défectueux (scanner, portique)'],
+    ['crew', 'Key safe or locker not closing', 'Armoire à clés ou casier qui ne ferme pas'],
+    ['hzd', 'Suspicious item or unattended bag', 'Objet suspect ou bagage abandonné']
+  ],
+  environment: [
+    ['hzd', 'Oil or chemical leak / sheen on the water', 'Fuite d\'huile ou de produit / irisation sur l\'eau'],
+    ['crew', 'Waste sorting not respected / garbage room full', 'Tri des déchets non respecté / local poubelles plein'],
     ['hzd', 'Black / grey water discharge incident', 'Incident de rejet eaux noires / grises'],
     ['hzd', 'Waste oil or chemical drum not secured', 'Fût d\'huile usagée ou de produit non saisi'],
-    ['crew', 'Security camera / access badge faulty', 'Caméra de sûreté / badge d\'accès défectueux']
+    ['crew', 'Garbage compactor or incinerator faulty', 'Compacteur ou incinérateur défectueux'],
+    ['crew', 'Spill kit incomplete', 'Kit antipollution incomplet']
   ]
 };
 function problemsOf(trade) {

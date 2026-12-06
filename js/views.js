@@ -28,8 +28,8 @@ function jobCard(j, sel) {
     ${ph ? `<img class="thumb" data-blob="${ph}" alt="">` : ''}
     <div class="grow">
       <div class="t">${j.title ? ut(j.title) : '(no title)'}</div>
-      <div class="meta"><span>${esc(j.num)}</span><span>${j.trade ? funcIcon(j.trade) + ' ' : ico('user') + ' '}${esc(inChargeText(j))}</span>${j.loc ? `<span>${ico('pin')} ${esc(j.loc.zoneName || '')}${j.loc.deck ? ' · ' + DECK_LABEL(j.loc.deck) : ''}</span>` : ''}${(j.cabins || []).length ? `<span class="cabs" translate="no">🚪 ${esc(jobCabins(j).join(' '))}</span>` : ''}${(j.links || []).length ? `<span>🔗 ${j.links.length}</span>` : ''}</div>
-      <div class="badges">${prioBadge(j)}${j.pax && j.pax.lang ? ` <span class="badge">🗣 ${esc(j.pax.lang)}</span>` : ''} ${statusBadge(j.status)} ${dueBadge(j)} ${v ? '<span class="badge verify">✔ To check</span>' : ''}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${Store.isHoldLate(j) ? '<span class="badge late">Part late</span>' : ''}${jobExt(j) ? `<span class="badge ext">${EXT[jobExt(j)].ico} ${EXT[jobExt(j)].label}</span>` : ''}</div>
+      <div class="meta"><span>${esc(j.num)}</span><span>${j.trade ? funcIcon(j.trade) + ' ' : ico('user') + ' '}${esc(inChargeText(j))}</span>${j.loc ? `<span>${ico('pin')} ${esc(j.loc.zoneName || '')}${j.loc.deck ? ' · ' + DECK_LABEL(j.loc.deck) : ''}</span>` : ''}${(j.cabins || []).length ? `<span class="cabs" translate="no">🚪 ${esc(jobCabins(j).join(' '))}</span>` : ''}${(j.spaces || []).length ? `<span>📍 +${j.spaces.length}</span>` : ''}${(j.links || []).length ? `<span>🔗 ${j.links.length}</span>` : ''}</div>
+      <div class="badges">${prioBadge(j)}${j.pax && j.pax.lang ? ` <span class="badge">🗣 ${esc(j.pax.lang)}</span>` : ''} ${statusBadge(j.status)} ${dueBadge(j)} ${v ? '<span class="badge verify">✔ To check</span>' : ''}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${Store.isHoldLate(j) ? '<span class="badge late">Part late</span>' : ''}${(j.checklist || []).length ? `<span class="badge ${ckDone(j) === j.checklist.length ? 'ok' : ''}">☑ ${ckDone(j)}/${j.checklist.length}</span>` : ''}${jobExt(j) ? `<span class="badge ext">${EXT[jobExt(j)].ico} ${EXT[jobExt(j)].label}</span>` : ''}</div>
     </div></a>`;
 }
 function emptyState(msg, action) { return `<div class="empty"><div class="empty-ico">${ico('compass')}</div><p>${msg}</p>${action || ''}</div>`; }
@@ -103,6 +103,7 @@ Views.homeManager = () => {
       <a class="kpi ok" href="#/jobs?v=check"><div class="v">${check.length}</div><div class="l">Completed — to check</div></a>
     </div>
     ${cruiseStrip()}
+    ${storageWarnHTML()}
     ${informHTML()}
       <div class="grid grid-2 mt">
       <div>
@@ -122,6 +123,14 @@ Views.homeManager = () => {
   Blobs.hydrate($('#view')); bindInform();
 };
 
+/* the Drive is filling up: reminder on the manager dashboard */
+function storageWarnHTML() {
+  if (typeof DriveSpace === 'undefined' || !DriveSpace.cfg) return '';
+  const d = Settings.get('driveUsage', null), c = DriveSpace.cfg();
+  if (!d || !d.used) return '';
+  const pct = Math.round(d.used / (c.capacityGB * GB) * 100);
+  return pct >= 75 ? `<a class="card sto-alert" href="#/settings">☁ <b>${I18n.tr('Drive ' + pct + ' % full')}</b> — ${I18n.tr('optimise the storage and back up the archive (Settings).')}</a>` : '';
+}
 /* the cruise in progress, on the manager dashboard */
 function cruiseStrip() {
   const c = Store.currentCruise();
@@ -191,12 +200,14 @@ function bindMsel(id, opts, onChange) {
 document.addEventListener('click', e => $$('details.msel[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 
 const VIEWS_BY_PROFILE = {
-  manager: [['active', 'Active'], ['late', 'Overdue'], ['created', 'Created'], ['in_progress', 'In progress'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['check', 'To check'], ['completed', 'Completed'], ['unassigned', 'No person in charge'], ['all', 'All'], ['deleted', '🗑 Deleted']],
-  technician: [['mine', 'My jobs'], ['active', 'Active (my trade)'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['completed', 'Completed'], ['all', 'All']],
-  service: [['active', 'In progress'], ['completed', 'Completed'], ['all', 'All']]
+  manager: [['active', 'Active'], ['late', 'Overdue'], ['created', 'Created'], ['in_progress', 'In progress'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['check', 'To check'], ['completed', 'Completed'], ['archived', '🗄 Archive'], ['unassigned', 'No person in charge'], ['all', 'All'], ['deleted', '🗑 Deleted']],
+  technician: [['mine', 'My jobs'], ['active', 'Active (my trade)'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['completed', 'Completed'], ['archived', '🗄 Archive'], ['all', 'All']],
+  service: [['active', 'In progress'], ['completed', 'Completed'], ['archived', '🗄 Archive'], ['all', 'All']]
 };
 const SOLO_VIEWS = ['all', 'deleted'];
 function viewMatch(j, v, u) {
+  if (v === 'archived') return !!j.archived;
+  if (j.archived) return false;
   switch (v) {
     case 'mine': return Store.isActive(j) && Store.isInCharge(j, u);
     case 'active': return Store.isActive(j);
@@ -273,7 +284,7 @@ Views.jobs = (params, selId) => {
       if (F.a.length && !F.a.some(x => (j.assignees || []).includes(x))) return false;
       if (F.deck.length && (!j.loc || !F.deck.includes(j.loc.deck))) return false;
       if (F.cr.length) { const c = Store.cruiseOf(j.reportedAt); if (!c || !F.cr.includes(c.id)) return false; }
-      if (q && !(/^\d{3}$/.test(q.trim()) && jobCabins(j).includes(q.trim())) && !norm([j.num, j.title, j.description, j.instructions, lieuText(j.loc), jobCabins(j).map(c => 'cabin ' + c).join(' '), inChargeText(j), Store.userName(j.createdBy), j.reporter, Store.paxText(j.pax)].join(' ')).includes(q)) return false;
+      if (q && !(/^\d{3}$/.test(q.trim()) && jobCabins(j).includes(q.trim())) && !norm([j.num, j.title, j.description, j.instructions, lieuText(j.loc), jobCabins(j).map(c => 'cabin ' + c).join(' '), (j.spaces || []).map(z => z.name).join(' '), (j.checklist || []).map(i => i.text).join(' '), inChargeText(j), Store.userName(j.createdBy), j.reporter, Store.paxText(j.pax)].join(' ')).includes(q)) return false;
       return true;
     });
     if (F.sort === 'prio' && F.v.every(v => v === 'completed' || v === 'check')) L.sort((a, b) => (b.completion?.date || '').localeCompare(a.completion?.date || ''));
@@ -408,9 +419,10 @@ Views.plan = (params) => {
     return;
   }
   const F = App.planF = Object.assign(pcDefaults(), App.planF || {});
-  const filtered = () => Store.visibleJobs().filter(j => ((j.loc && j.loc.deck) || (j.cabins || []).length) && pcMatch(F, j));
+  const filtered = () => Store.visibleJobs().filter(j => ((j.loc && j.loc.deck) || (j.cabins || []).length || (j.spaces || []).length) && pcMatch(F, j));
   const pinsOf = L => L.flatMap(j => {
     const P = j.loc && j.loc.x != null ? [{ id: j.id, deck: j.loc.deck, x: j.loc.x, y: j.loc.y, prio: prioKey(j), zoneId: j.loc.zoneId, label: j.num.split('-')[1] }] : [];
+    (j.spaces || []).forEach(s => { const z = Zones.deckZones(s.deck).find(x => x.id === s.zoneId); if (z) { const [x, y] = Zones.center(z); P.push({ id: j.id, deck: z.d, x: Math.round(x), y: Math.round(y), prio: prioKey(j), zoneId: z.id, label: j.num.split('-')[1] }); } });
     (j.cabins || []).forEach(n => { const z = Zones.cabin(n); if (z && !(j.loc && j.loc.zoneId === z.id)) { const [x, y] = Zones.center(z); P.push({ id: j.id, deck: z.d, x: Math.round(x), y: Math.round(y), prio: prioKey(j), zoneId: z.id, label: j.num.split('-')[1] }); } });
     return P;
   });
@@ -430,7 +442,7 @@ Views.plan = (params) => {
     const box = $('#zonebox'); if (!zone) { box.hidden = true; return; }
     const { z, x, y } = zone;
     const zc = (/^cabin\s+(\d{3})\b/i.exec(z.n) || [])[1];
-    const inZone = Store.visibleJobs().filter(j => ((j.loc && j.loc.zoneId === z.id && j.loc.deck === z.d) || (zc && (j.cabins || []).includes(zc))) && pcMatch(F, j));
+    const inZone = Store.visibleJobs().filter(j => ((j.loc && j.loc.zoneId === z.id && j.loc.deck === z.d) || (zc && (j.cabins || []).includes(zc)) || (j.spaces || []).some(s => s.zoneId === z.id && s.deck === z.d)) && pcMatch(F, j));
     box.hidden = false;
     box.innerHTML = `<div class="row"><div class="grow"><h3 style="margin:0" translate="no">${esc(z.n)}</h3><div class="muted small">${DECK_LABEL(z.d)} · MVZ ${z.m} · ${esc(Zones.typeLabel(z.t))} · ${esc(z.id)}</div></div><button class="btn primary" id="znew">＋ Job here</button></div>
       ${inZone.length ? `<div class="flist mt">${Store.sort(inZone).map(j => jobCard(j)).join('')}</div>` : '<p class="muted small">No job in this space.</p>'}`;

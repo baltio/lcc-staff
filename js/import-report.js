@@ -7,7 +7,7 @@
 
 const MaintImport = {
   TRADE_RE: [[/carpent|menuis|joiner/i, 'carpenter'], [/electronic|eto\b/i, 'electronician'], [/electric/i, 'electrician'], [/plumb|plomb/i, 'plumber'],
-    [/reefer|frigo|hvac|a\/?c\b/i, 'reefer'], [/\bit\b|computer|informat/i, 'it'], [/bosun|bosco|deck dep/i, 'bosun'], [/safety|securit/i, 'safety'], [/osseo/i, 'osseo']],
+    [/reefer|frigo|hvac|a\/?c\b/i, 'reefer'], [/\bit\b|computer|informat/i, 'it'], [/bosun|bosco|deck dep/i, 'bosun'], [/environ/i, 'environment'], [/s[uû]ret[eé]|ship security|\bsso\b|osseo/i, 'security'], [/safety|securit/i, 'safety']],
   tradeOf(s) { const r = this.TRADE_RE.find(([re]) => re.test(String(s || ''))); return r ? r[1] : ''; },
   /* header row: the one with DATE and the problem column */
   header(rows) {
@@ -150,6 +150,7 @@ const MaintImport = {
         imported: { file: l.file, sheet: l.sheet, row: l.row, at: nowISO(), by: me }
       }, { silent: true, journalText: src });
       j.journal[0].date = at;
+      if (l.cabins.length > 1) { j.ckPlaces = true; j.checklist = syncChecklist([], jobPlaces(j), true).map(i => o.st === 'completed' ? Object.assign(i, { done: true, at, by: '' }) : i); }
       if (l.fromTrade) j.journal.push(Store.entry('edit', 'Person in charge: ' + funcLabel(l.fromTrade) + ' → ' + funcLabel(l.trade) + '\nExcel: ' + l.com, { date: at }));
       if (o.st === 'completed') j.journal.push(Store.entry('completed', 'Completed\n' + j.completion.work, { date: at }));
       if (o.st === 'on_hold') j.journal.push(Store.entry('status', 'Created → On hold\n' + Store.holdText(j.hold), { date: at }));

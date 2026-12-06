@@ -203,8 +203,8 @@ Views.settings = () => {
     </div>
     <div>
       <div class="card"><h2>This device</h2>
-        <label class="f">Lock automatically after</label><select id="st-lock">${[[2, '2 minutes'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour'], [480, '8 hours'], [0, 'Never (personal device)']].map(([k, l]) => `<option value="${k}" ${lock == k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <p class="small muted">On shared PCs keep a short delay: the next person signs in with their own PIN.</p>
+        <label class="f">Lock automatically after</label><select id="st-lock">${[[2, '2 minutes'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour'], [480, '8 hours'], [0, 'Never — stay signed in (personal device)']].map(([k, l]) => `<option value="${k}" ${lock == k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <p class="small muted">On shared PCs keep a short delay: the next person signs in with their own PIN. “Never”: the app opens again on the last profile, without the PIN.</p>
         <dl class="kv mt"><dt>Sync</dt><dd id="st-state">${esc(App.syncLabel())}</dd><dt>Storage</dt><dd>${Relay.demo() ? 'this device (demo)' : 'Google Drive' + (Settings.get('driveAccount') ? ' — ' + esc(Settings.get('driveAccount')) : '')}</dd><dt>Last sync</dt><dd>${last ? fmtDateTime(last) : '—'}</dd><dt>Ship plan</dt><dd>${Pack.available() ? esc(Pack.summary()) : 'not downloaded'}</dd><dt>Version</dt><dd>${APP_VERSION}</dd></dl>
         <div class="btn-row mt"><button class="btn" id="st-sync">⟳ Sync now</button><button class="btn" id="st-upd">✨ Check for updates</button><button class="btn" id="st-pack">⌖ Ship plan</button>${Install.btn()}</div>
         <div class="btn-row mt"><button class="btn danger" id="st-unlink">⏏ Unlink this device</button></div>
@@ -220,6 +220,7 @@ Views.settings = () => {
         </ul>
         ${Auth.canAdmin() && !Relay.demo() ? '<button class="btn" id="st-inv">＋ New invitation link</button>' : Relay.demo() ? '' : '<p class="small muted">Ask the Staff Captain, the Chief Engineer or the Admin for an invitation link.</p>'}
       </div>
+      ${Auth.isManager() ? '<div class="card" id="st-sto"></div>' : ''}
       ${Auth.isManager() ? '<div class="card" id="st-mail"></div>' : ''}
       <div class="card"><h2>User guide</h2><p class="small muted">One page to explain LCC Maintenance to the crew: print it or send it.</p>
         <a class="btn" href="guide-lcc-maintenance.pdf" target="_blank" rel="noopener">📄 User guide (PDF)</a></div>
@@ -250,6 +251,7 @@ Views.settings = () => {
   const sh = $('#st-ush'); if (sh) sh.onclick = () => navigator.share({ title: APP_NAME, text: APP_NAME + ' — Le Commandant Charcot', url: appURL() }).catch(() => {});
   const inv = $('#st-inv'); if (inv) inv.onclick = () => Views.newInvite();
   if ($('#st-mail')) MailReport.card($('#st-mail'));
+  if ($('#st-sto')) DriveSpace.card($('#st-sto'));
 };
 
 /* ---------- Morning report by e-mail: sent every day by the relay (relay 2.4.0) ---------- */
@@ -349,7 +351,7 @@ const Migration = {
 
 /* ---------- Demo (no relay: data stays on this device) ---------- */
 const Demo = {
-  VERSION: 3, // raise when the demo crew or sample jobs change: older demos on devices are rebuilt
+  VERSION: 4, // raise when the demo crew or sample jobs change: older demos on devices are rebuilt
   async create() {
     Settings.set('demo', true);
     Settings.set('demoVersion', this.VERSION);

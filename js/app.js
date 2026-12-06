@@ -172,6 +172,7 @@ const App = {
   afterSync() {
     Auth.refresh();
     if (!Auth.user) { if (!$('#lock').hidden) Lock.render(); return; }
+    DriveSpace.auto();
     this.notifyNewJobs();
     if (!this.dirtyForm && !$('.modal-bg') && ['home', 'jobs', 'job', 'plan', 'calendar', 'crew', 'cruises'].includes(this.route)) this.render();
     else this.renderNav();

@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.10.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -33,8 +33,12 @@ const FUNCTIONS = {
   it: { label: 'IT (Computer officer)', profile: 'technician', ico: '💻', svg: 'laptop' },
   bosun: { label: 'Bosco', profile: 'technician', ico: '⛓️', svg: 'anchor' },
   safety: { label: 'Safety Officer', profile: 'technician', ico: '🦺', svg: 'lifebuoy' },
-  osseo: { label: 'OSSEO (Security & Environment Officer)', profile: 'technician', ico: '🛡️', svg: 'shieldleaf' }
+  security: { label: 'Security Officer', profile: 'technician', ico: '🛡️', svg: 'shieldlock' },
+  environment: { label: 'Environment Officer', profile: 'technician', ico: '🌿', svg: 'leaf' }
 };
+/* former functions: the OSSEO profile was split (2.10.0) — the existing profile (and its PIN) and its jobs go to the Security Officer */
+const FUNC_RENAMED = { osseo: 'security' };
+const FUNC_SPLIT = { osseo: ['security', 'environment'] };
 /* starting crew: one profile per function (names personalised later by a manager) */
 const DEFAULT_NAMES = { staff_captain: 'Emerick LE MOUEL', chief_engineer: 'Richard VITO', hotel_manager: 'Jean-Lou RODOT', admin: 'Loïc JUGAULT' };
 /* managers allowed to manage profiles, PINs and devices */
@@ -43,7 +47,7 @@ const TRADES = Object.keys(FUNCTIONS).filter(k => FUNCTIONS[k].profile === 'tech
 /* Managers see every job, but by default they follow these trades (null = overview of everything).
    A manager can change it per person in Crew & PINs (user.scope). */
 const MANAGER_SCOPE = {
-  staff_captain: ['carpenter', 'bosun', 'safety', 'osseo'],
+  staff_captain: ['carpenter', 'bosun', 'safety', 'security', 'environment'],
   chief_engineer: ['electrician', 'electronician', 'plumber', 'reefer', 'it'],
   hotel_manager: null,
   chief_elec: ['electrician', 'electronician', 'it'],
@@ -112,6 +116,50 @@ function jobCabins(j) {
   (j.cabins || []).forEach(x => s.add(String(x)));
   return [...s].sort();
 }
+/* cabin numbers typed by hand: "445 443 410-420" (a range keeps the cabins that exist on the plan) */
+function parseCabinRanges(text) {
+  const out = [];
+  String(text || '').replace(/\b([2-9]\d{2})\s*[-–à]\s*([2-9]\d{2})\b/g, (m, a, b) => {
+    const lo = Math.min(+a, +b), hi = Math.max(+a, +b);
+    if (hi - lo <= 120) for (let n = lo; n <= hi; n++) { const k = String(n); if (typeof Pack !== 'undefined' && Pack.available() ? Zones.cabin(k) : true) out.push(k); }
+    return ' ';
+  }).replace(/\b[2-9]\d{2}\b/g, m => { out.push(m); return ' '; });
+  return [...new Set(out)];
+}
+/* every place of a job: the main location, the other cabins, the other spaces. key: 'c:445' (cabin) or 'z:<zone id>' */
+function jobPlaces(j) {
+  const out = [], seen = new Set();
+  const add = (key, label, deck) => { if (key && !seen.has(key)) { seen.add(key); out.push({ key, label, deck }); } };
+  const lc = cabinOfLoc(j.loc);
+  if (lc) add('c:' + lc, 'Cabin ' + lc, j.loc.deck);
+  else if (j.loc && j.loc.zoneName) add(j.loc.zoneId ? 'z:' + j.loc.zoneId : 'l:' + norm(j.loc.zoneName), j.loc.zoneName, j.loc.deck);
+  (j.cabins || []).forEach(n => { const z = typeof Zones !== 'undefined' && Pack.available() ? Zones.cabin(n) : null; add('c:' + n, 'Cabin ' + n, z ? z.d : ''); });
+  (j.spaces || []).forEach(z => add('z:' + z.zoneId, z.name, z.deck));
+  return out;
+}
+/* checklist: one line per place (option) + free tasks. Lines of a place that is removed go, unless already ticked. */
+function syncChecklist(list, places, perPlace) {
+  list = (list || []).slice();
+  const keys = new Set(places.map(p => p.key));
+  list = list.filter(i => !i.place || i.done || (perPlace && keys.has(i.place)));
+  if (perPlace) places.forEach(p => { if (!list.some(i => i.place === p.key)) list.push({ id: uid('ck'), text: p.label, place: p.key, done: false, at: '', by: '' }); });
+  const order = new Map(places.map((p, i) => [p.key, i]));
+  return list.sort((a, b) => (a.place ? 0 : 1) - (b.place ? 0 : 1) || (order.get(a.place) ?? 999) - (order.get(b.place) ?? 999));
+}
+const ckDone = j => (j.checklist || []).filter(i => i.done).length;
+/* every photo / file of a job (photos, annotated copies, journal and completion photos); deleted photos are left out unless asked */
+function jobBlobIds(j, withDeleted = false) {
+  const out = new Set(), idx = (typeof Store !== 'undefined' && Store.data && Store.data.blobIndex) || {};
+  const walk = v => {
+    if (!v) return;
+    if (typeof v === 'string') { if (idx[v]) out.add(v); return; }
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (typeof v === 'object') { if (v.deleted === true && !withDeleted) return; Object.keys(v).forEach(k => walk(v[k])); }
+  };
+  Object.keys(j || {}).forEach(k => { if (k !== 'id') walk(j[k]); });
+  return [...out];
+}
+const ckText = i => i.place ? I18n.tr(i.text) : i.text;
 
 function emptyData() {
   const d = { format: DATA_FORMAT, rev: 0, updatedAt: nowISO() };
@@ -141,6 +189,17 @@ const Store = {
     COLLECTIONS.forEach(c => { if (!d[c]) d[c] = {}; });
     this.data = d;
     this.dirty = !!(await DB.get('dirty'));
+    if (this.migrate()) { this.dirty = true; await DB.set('data', this.data); await DB.set('dirty', true); }
+  },
+  /* functions renamed or split since an older version: profiles, followed trades and jobs are updated */
+  migrate() {
+    let ch = false; const t = nowISO();
+    Object.values(this.data.users || {}).forEach(u => {
+      if (FUNC_RENAMED[u.func]) { u.func = FUNC_RENAMED[u.func]; u.updatedAt = t; ch = true; }
+      if (Array.isArray(u.scope) && u.scope.some(s => FUNC_SPLIT[s])) { u.scope = [...new Set(u.scope.flatMap(s => FUNC_SPLIT[s] || [s]))]; u.updatedAt = t; ch = true; }
+    });
+    Object.values(this.data.jobs || {}).forEach(j => { if (FUNC_RENAMED[j.trade]) { j.trade = FUNC_RENAMED[j.trade]; j.updatedAt = t; ch = true; } });
+    return ch;
   },
   save() {
     this.data.updatedAt = nowISO();
@@ -185,7 +244,7 @@ const Store = {
   techniciansOf(trade) { return this.users().filter(u => profileOf(u) === 'technician' && (!trade || u.func === trade)); },
 
   /* ---------- Jobs ---------- */
-  jobs({ deleted = false } = {}) { return Object.values(this.data.jobs).filter(j => !!j.deleted === deleted); },
+  jobs({ deleted = false } = {}) { return Object.values(this.data.jobs).filter(j => !!j.deleted === deleted && !j.purged); },
   job(id) { return this.data.jobs[id]; },
   nextNum() {
     const yy = String(new Date().getFullYear()).slice(2);
@@ -218,7 +277,7 @@ const Store = {
   },
   updateJob(id, patch) {
     const j = this.job(id); if (!j) return;
-    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger', cabins: 'cabins', ext: 'technical stop / contractor' };
+    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger', cabins: 'cabins', spaces: 'places', checklist: 'checklist', ckPlaces: 'checklist', ext: 'technical stop / contractor' };
     const changed = [];
     Object.keys(patch).forEach(k => {
       if (JSON.stringify(j[k]) === JSON.stringify(patch[k])) return;
@@ -283,7 +342,7 @@ const Store = {
   },
   reopen(id, reason) {
     const j = this.job(id); if (!j) return;
-    j.status = 'in_progress'; j.verified = null; j.paxInformed = null; j.updatedAt = nowISO();
+    j.status = 'in_progress'; j.verified = null; j.paxInformed = null; j.archived = null; j.updatedAt = nowISO();
     j.journal.push(this.entry('status', 'Reopened' + (reason ? '\n' + reason : '')));
     this.save();
   },
@@ -301,6 +360,32 @@ const Store = {
     j.updatedAt = nowISO();
     this.save();
   },
+  /* archive: a completed job leaves the lists (Jobs › Archive); its photos can be made smaller */
+  archive(id, on = true, auto = false, save = true) {
+    const j = this.job(id); if (!j || !!j.archived === on) return;
+    j.archived = on ? { date: nowISO(), by: auto ? '' : (Auth.user ? Auth.user.id : '') } : null;
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('edit', on ? (auto ? 'Archived automatically' : 'Archived') : 'Taken out of the archive'));
+    if (save) this.save();
+  },
+  /* keep: never deleted by the storage clean-up */
+  setKeep(id, on) {
+    const j = this.job(id); if (!j) return;
+    j.keep = on ? { date: nowISO(), by: Auth.user ? Auth.user.id : '' } : null;
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('edit', on ? 'Kept: never deleted automatically' : 'No longer kept'));
+    this.save();
+  },
+  /* storage clean-up: the job is emptied for good (only its number stays, so that numbers are never reused).
+     Every field is blanked rather than removed, so that the change wins in the merge on the other devices. */
+  purgeJob(id) {
+    const j = this.job(id); if (!j) return;
+    const blank = v => Array.isArray(v) ? [] : v && typeof v === 'object' ? null : typeof v === 'string' ? '' : typeof v === 'number' ? 0 : typeof v === 'boolean' ? false : null;
+    Object.keys(j).forEach(k => { if (!['id', 'num', 'createdAt', 'reportedAt', 'status'].includes(k)) j[k] = blank(j[k]); });
+    j.deleted = true; j.purged = nowISO(); j.updatedAt = nowISO();
+  },
+  isArchived(j) { return !!(j && j.archived) && !j.deleted; },
+
   softDelete(id, del = true) {
     const j = this.job(id); if (!j) return;
     j.deleted = del; j.updatedAt = nowISO();
@@ -329,6 +414,29 @@ const Store = {
     this.save();
   },
   links(j) { return (j.links || []).map(k => this.job(k)).filter(x => x && !x.deleted); },
+  /* tick / untick a checklist line */
+  tick(id, itemId, done) {
+    const j = this.job(id); if (!j) return;
+    const it = (j.checklist || []).find(i => i.id === itemId); if (!it || !!it.done === !!done) return;
+    it.done = !!done; it.at = done ? nowISO() : ''; it.by = done ? (Auth.user ? Auth.user.id : '') : '';
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('edit', (done ? '☑ ' : '☐ ') + it.text + (done ? ' — done' : ' — not done') + ' (' + ckDone(j) + '/' + j.checklist.length + ')'));
+    this.save();
+  },
+  addTask(id, text) {
+    const j = this.job(id); if (!j || !text.trim()) return;
+    j.checklist = (j.checklist || []).concat({ id: uid('ck'), text: text.trim(), place: '', done: false, at: '', by: '' });
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('edit', 'Checklist: ' + text.trim()));
+    this.save();
+  },
+  checklistFromPlaces(id) {
+    const j = this.job(id); if (!j) return;
+    j.ckPlaces = true; j.checklist = syncChecklist(j.checklist, jobPlaces(j), true);
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('edit', 'Checklist: one line per place (' + jobPlaces(j).length + ')'));
+    this.save();
+  },
 
   /* ---------- Cruises and shared settings (collection "shared") ---------- */
   cruises() { return Object.values(this.data.shared).filter(r => r && r.kind === 'cruise' && !r.deleted && r.from).sort((a, b) => a.from.localeCompare(b.from)); },
@@ -409,7 +517,7 @@ const Blobs = {
   async add(blob, name) {
     const id = uid('b');
     await DB.putBlob(id, blob);
-    Store.data.blobIndex[id] = { id, name: name || id, mime: blob.type || 'application/octet-stream', size: blob.size, fileId: null, updatedAt: nowISO() };
+    Store.data.blobIndex[id] = { id, name: name || id, mime: blob.type || 'application/octet-stream', size: blob.size, fileId: null, at: nowISO(), updatedAt: nowISO() };
     return id;
   },
   /* Photos are downloaded from the relay only when someone looks at them */

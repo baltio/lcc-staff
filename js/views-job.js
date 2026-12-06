@@ -66,7 +66,7 @@ JobView.detail = (id, container) => {
   const j = Store.job(id);
   const inPane = !!container;
   container = container || $('#view');
-  if (!j || (!Store.visibleJobs().includes(j) && !(j.deleted && Auth.isManager()))) { container.innerHTML = emptyState('Job not found.', '<a class="btn" href="#/jobs">Back to the jobs</a>'); return; }
+  if (!j || j.purged || (!Store.visibleJobs().includes(j) && !(j.deleted && Auth.isManager()))) { container.innerHTML = emptyState('Job not found.', '<a class="btn" href="#/jobs">Back to the jobs</a>'); return; }
   if (Store.markSeen(j)) toast('Job seen: status set to “In progress”', 'ok');
   if (!inPane) App.setTitle(j.num);
   const mgr = Auth.isManager();
@@ -82,7 +82,7 @@ JobView.detail = (id, container) => {
   container.innerHTML = `
     ${inPane ? '' : '<p style="margin:0 0 .4rem"><a href="#/jobs" class="small">‹ Jobs</a></p>'}
     <div class="card job-card pr-${prioKey(j)}">
-      <div class="job-band"><span>${esc(j.num)}</span>${statusBadge(j.status)}${dueBadge(j)}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${j.deleted ? '<span class="badge late">DELETED</span>' : ''}</div>
+      <div class="job-band"><span>${esc(j.num)}</span>${statusBadge(j.status)}${dueBadge(j)}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${j.deleted ? '<span class="badge late">DELETED</span>' : ''}${j.archived && !j.deleted ? '<span class="badge arch">🗄 Archived</span>' : ''}${j.keep ? '<span class="badge">📌 Kept</span>' : ''}</div>
       <h1 class="job-title">${j.title ? ut(j.title) : '(no title)'}</h1>
       <dl class="kv">
         <dt>Person in charge</dt><dd>${j.trade ? funcIcon(j.trade) + ' ' + esc(funcLabel(j.trade)) : '<span class="muted">Not assigned</span>'}</dd>
@@ -95,6 +95,7 @@ JobView.detail = (id, container) => {
       ${j.instructions ? `<h3>Instructions</h3><p class="prewrap instructions" translate="no">${esc(j.instructions)}</p>` : ''}
       <h3>Location</h3>${j.loc ? `<p><b translate="no">${esc(j.loc.zoneName || '')}</b> <span class="muted small">${DECK_LABEL(j.loc.deck)}${j.loc.mvz ? ' · MVZ ' + j.loc.mvz : ''}</span>${j.loc.precision ? `<br>${esc(j.loc.precision)}` : ''}</p>${j.loc.x != null ? '<img class="minimap" id="d-map" alt="">' : ''}` : cabs.length ? '' : '<p class="muted">Not located.</p>'}
       ${cabs.length ? `<p class="cab-line"><span class="muted small">${cabs.length > 1 ? 'Cabins' : 'Cabin'}</span> ${cabs.map(n => `<a class="chip sm" href="#/jobs?q=${n}&sort=cabin&v=all" translate="no">🚪 ${esc(n)}</a>`).join(' ')}</p>` : ''}
+      ${(j.spaces || []).length ? `<p class="cab-line"><span class="muted small">Other places</span> ${j.spaces.map(z => `<span class="chip sm" translate="no">📍 ${esc(z.name)} · ${DECK_LABEL(z.deck)}</span>`).join(' ')}</p>` : ''}
       <dl class="kv mt">
         <dt>Reported by</dt><dd>${ut(j.reporter || Store.userName(j.createdBy))} — ${fmtDateTime(j.reportedAt)}</dd>
         <dt>Created by</dt><dd>${avatarHTML(Store.user(j.createdBy), 'xs')} ${esc(Store.userLabel(j.createdBy))}</dd>
@@ -115,10 +116,17 @@ JobView.detail = (id, container) => {
       ${mgr ? '<button class="btn" data-a="assign">👤 Assign</button>' : ''}
       ${active && (work || mgr) ? '<button class="btn" data-a="ext">🏗 Technical stop / contractor</button>' : ''}
       <button class="btn" data-a="link">🔗 Link a job</button>
+      ${(work || mgr) && !(j.checklist || []).length && !(mgr && jobPlaces(j).length > 1) ? '<button class="btn" data-a="cktask">☑ Checklist</button>' : ''}
       ${Store.can('edit', j) ? `<a class="btn" href="#/edit/${j.id}">✎ Edit</a>` : ''}
       ${mgr ? '<button class="btn" data-a="send">🖨 Export / send</button>' : ''}
+      ${mgr && !active && !j.deleted ? (j.archived ? '<button class="btn" data-a="unarchive">🗄 Take out of the archive</button>' : '<button class="btn" data-a="archive">🗄 Move to the archive</button>') : ''}
+      ${mgr && !j.deleted ? `<button class="btn" data-a="keep" title="${esc(I18n.tr('Never deleted by the storage clean-up'))}">${j.keep ? '📌 Do not keep any more' : '📌 Keep'}</button>` : ''}
       ${mgr ? (j.deleted ? '<button class="btn" data-a="restore">↺ Restore</button>' : '<button class="btn danger" data-a="delete">🗑</button>') : ''}
     </div></div>
+    ${(j.checklist || []).length || (mgr && jobPlaces(j).length > 1) ? `<div class="card ck-card"><h2>☑ Checklist${(j.checklist || []).length ? ` <span class="badge ${ckDone(j) === j.checklist.length ? 'ok' : ''}">${ckDone(j)}/${j.checklist.length}</span>` : ''}</h2>
+      ${(j.checklist || []).length ? `<div class="cr-bar"><span style="width:${100 * ckDone(j) / j.checklist.length}%"></span></div>
+      <ul class="cklist">${j.checklist.map(i => `<li class="${i.done ? 'done' : ''}"><label class="row grow"><input type="checkbox" data-ck="${i.id}" ${i.done ? 'checked' : ''} ${(work || mgr) && !j.deleted ? '' : 'disabled'}><span class="grow" ${i.place ? '' : 'translate="no"'}>${esc(ckText(i))}</span></label>${i.done ? `<span class="small muted nowrap">${fmtDateTime(i.at)}${i.by ? ' · ' + esc(Store.userName(i.by)) : ''}</span>` : ''}</li>`).join('')}</ul>` : ''}
+      ${(work || mgr) && !j.deleted ? `<div class="btn-row mt">${mgr && jobPlaces(j).length > 1 && !j.ckPlaces ? `<button class="btn sm" data-a="ckplaces">☑ One line per place (${jobPlaces(j).length})</button>` : ''}<button class="btn sm" data-a="cktask">＋ Task</button></div>` : ''}</div>` : ''}
     ${ext ? `<div class="card ext-card"><h2>${EXT[ext].ico} ${EXT[ext].long}</h2>${j.ext.note ? `<p class="prewrap" translate="no">${esc(j.ext.note)}</p>` : ''}<p class="small muted">${j.ext.date ? fmtDateTime(j.ext.date) : ''}${j.ext.by ? ' — ' + esc(Store.userName(j.ext.by)) : ''} · ${I18n.tr('Kept open, never counted as overdue.')}</p></div>` : ''}
     ${links.length || sameCab.length ? `<div class="card links-card"><h2>🔗 Linked jobs${links.length ? ' (' + links.length + ')' : ''}</h2>
       ${links.length ? `<ul class="linklist">${links.map(x => `<li>${prioBadge(x)}<a class="grow" href="#/job/${x.id}"><b>${esc(x.num)}</b> ${ut(x.title)}<br><span class="small muted">${statusBadge(x.status)} ${esc(inChargeText(x))}${jobCabins(x).length ? ' · 🚪 ' + esc(jobCabins(x).join(' ')) : ''}</span></a><button class="btn sm ghost" data-unlink="${x.id}" aria-label="Unlink">✕</button></li>`).join('')}</ul>` : ''}
@@ -158,10 +166,16 @@ JobView.detail = (id, container) => {
     send: () => Exporter.dialog(() => Reports.jobDoc(j), { title: 'Export / send ' + j.num, to: (j.assignees || []).slice(), subject: `[${j.num}] ${prioText(j)} — ${j.title}` }),
     delete: async () => { if (await confirmBox('Delete this job? A manager can restore it (Jobs › Deleted).', 'Delete', true)) { Store.softDelete(id, true); App.selected = null; App.go('#/jobs'); } },
     restore: () => { Store.softDelete(id, false); rerender(); },
+    archive: () => { Store.archive(id, true); toast('Job archived', 'ok'); rerender(); },
+    unarchive: () => { Store.archive(id, false); rerender(); },
+    keep: () => { Store.setKeep(id, !j.keep); toast(j.keep ? 'Kept: never deleted by the clean-up' : 'No longer kept', 'ok'); rerender(); },
     inform: () => informGuest(id, rerender),
     ext: () => JobView.extDialog(id, rerender),
-    link: () => JobView.linkDialog(id, rerender)
+    link: () => JobView.linkDialog(id, rerender),
+    ckplaces: () => { Store.checklistFromPlaces(id); rerender(); },
+    cktask: async () => { const t = await promptBox('Add a task to the checklist', '', { placeholder: 'e.g. sand, primer, 2 coats of paint' }); if (t && t.trim()) { Store.addTask(id, t); rerender(); } }
   };
+  $$('[data-ck]', C).forEach(b => b.onchange = () => { Store.tick(id, b.dataset.ck, b.checked); rerender(); });
   $$('[data-a]', C).forEach(b => b.onclick = () => act[b.dataset.a]());
   $$('[data-lk]', C).forEach(b => b.onclick = () => { Store.link(id, b.dataset.lk, true); toast('Jobs linked', 'ok'); rerender(); });
   $$('[data-unlink]', C).forEach(b => b.onclick = async () => { if (await confirmBox('Unlink these two jobs?', 'Unlink')) { Store.link(id, b.dataset.unlink, false); rerender(); } });
@@ -219,9 +233,12 @@ JobView.completeDialog = (id, done) => {
   </div>`);
   attachMic($('#cp-w', body));
   $('#cp-ph', body).onclick = async () => { const p = await addPhotos(true); if (p[0]) { photo = p[0].blob; $('#cp-phs', body).textContent = '✓ photo added'; } };
+  const left = (j.checklist || []).filter(i => !i.done);
+  if (left.length) body.prepend(el(`<div class="dup-warn"><b>☑ ${I18n.tr(left.length + ' checklist line(s) not ticked')}</b><br><span class="small" translate="no">${esc(left.slice(0, 8).map(ckText).join(', '))}${left.length > 8 ? '…' : ''}</span><label class="row mt"><input type="checkbox" id="cp-all"> Tick them all as done</label></div>`));
   openModal({ title: 'Complete ' + j.num, body, actions: [{ label: 'Cancel' }, { label: '✔ Complete', cls: 'ok', onClick: () => {
     const w = $('#cp-w', body).value.trim();
     if (!w) { toast('Describe briefly the work done.', 'err'); return false; }
+    if ($('#cp-all', body) && $('#cp-all', body).checked) left.forEach(i => { i.done = true; i.at = nowISO(); i.by = Auth.user.id; });
     Store.complete(id, { work: w, parts: $('#cp-p', body).value.trim(), photo });
     toast('Job completed', 'ok');
     done && done();
@@ -325,9 +342,14 @@ JobView.edit = (id) => {
       <div class="with-mic"><textarea id="fe-ins" placeholder="For the technician: access, safety, key, contact, parts…">${esc(D.instructions || '')}</textarea></div>
       <label class="f">Location</label>
       <div id="fe-loc"></div>
-      <label class="f" for="fe-cabs">Other cabins concerned <span class="muted small">(optional — same problem in several cabins)</span></label>
-      <input type="text" id="fe-cabs" value="${esc((D.cabins || []).join(' '))}" placeholder="e.g. 445 443 441" inputmode="numeric" translate="no">
-      <div id="fe-cabs-v" class="small muted"></div>
+      <label class="f" for="fe-cabs">Other places concerned <span class="muted small">(optional — e.g. derusting in several cabins)</span></label>
+      <div class="row places-add"><input type="text" id="fe-cabs" class="grow" placeholder="Cabin numbers: 445 443 410-420" inputmode="numeric" translate="no"><button type="button" class="btn sm" id="fe-cabs-add">＋ Add</button><button type="button" class="btn sm" id="fe-zones">📍 Choose spaces</button></div>
+      <div id="fe-places" class="chips places"></div>
+      <div class="ck-box">
+        <label class="row"><input type="checkbox" id="fe-ckp" ${D.ckPlaces ? 'checked' : ''}> <b>Checklist: one line per place</b> <span class="small muted">— tick each cabin / space when it is done</span></label>
+        <ul class="cklist edit" id="fe-ck"></ul>
+        <div class="row"><input type="text" id="fe-ckt" class="grow" placeholder="Add a task to the checklist (e.g. sand, primer, 2 coats of paint)"><button type="button" class="btn sm" id="fe-ckadd">＋ Task</button></div>
+      </div>
       <div id="fe-dup" class="dup-warn" hidden></div>
       ${prof !== 'service' ? `<label class="f">Done on board?</label>
       <div class="chips" id="fe-ext"><button type="button" class="chip ${!jobExt(D) ? 'on' : ''}" data-v="">✔ On board</button>${Object.entries(EXT).map(([k, e]) => `<button type="button" class="chip ${jobExt(D) === k ? 'on' : ''}" data-v="${k}">${e.ico} ${e.label}</button>`).join('')}</div>
@@ -396,7 +418,7 @@ JobView.edit = (id) => {
   let dups = [];
   const dupCheck = () => {
     const box = $('#fe-dup'); if (!box) return;
-    dups = similarJobs({ id: isNew ? null : id, title: $('#fe-title').value, trade: D.trade, loc: D.loc, pax: { cabin: ($('#fe-pxc') || {}).value || '' }, cabins: parseCabins(($('#fe-cabs') || {}).value || '') });
+    dups = similarJobs({ id: isNew ? null : id, title: $('#fe-title').value, trade: D.trade, loc: D.loc, pax: { cabin: ($('#fe-pxc') || {}).value || '' }, cabins: (D.cabins || []).concat(parseCabinRanges(($('#fe-cabs') || {}).value || '')) });
     box.hidden = !dups.length;
     box.innerHTML = dups.length ? `<b>⚠ Possibly already reported</b><ul>${dups.map(({ j, why }) => `<li><button type="button" class="linkbtn" data-dj="${j.id}">${esc(j.num)} — <span translate="no">${ut(j.title)}</span></button> <span class="small muted">${STATUSES[j.status].label} · ${esc(inChargeText(j))} · ${why.map(w => I18n.tr(w)).join(', ')}</span></li>`).join('')}</ul><span class="small muted">Check before creating a new job: you can add a comment or a photo to the existing one.</span>` : '';
     $$('[data-dj]', box).forEach(b => b.onclick = () => dupPreview(b.dataset.dj));
@@ -409,8 +431,9 @@ JobView.edit = (id) => {
     $$('a.fcard', body).forEach(a => a.onclick = e => e.preventDefault());
     openModal({ title: j.num, body, actions: [{ label: 'Open this job', cls: 'primary', onClick: async () => { if (await confirmBox('Discard the form being filled in?', 'Discard', true)) { App.dirtyForm = false; App.go('#/job/' + j.id); } } }, { label: 'Close' }] });
   };
+  let drawPlaces = () => {};
   const drawLoc = async () => {
-    dupCheck();
+    dupCheck(); drawPlaces();
     const L = D.loc;
     if (!Pack.available() && !(L && L.deck)) {
       $('#fe-loc').innerHTML = `<input type="text" id="fe-loc-txt" value="${esc(L ? L.zoneName || '' : '')}" placeholder="Place (e.g. cabin 412, laundry, deck 6 port side…)">
@@ -428,13 +451,47 @@ JobView.edit = (id) => {
     if (L && L.x != null) { const s = await planSnapshot(L, { w: 900, h: 300 }); const im = $('#fe-loc-img'); if (im && s) im.src = s; }
   };
   drawPhotos(); drawLoc(); drawTech();
-  const cabsVal = () => parseCabins($('#fe-cabs').value).filter(n => n !== cabinOfLoc(D.loc));
-  const drawCabs = () => {
-    const L = cabsVal();
-    $('#fe-cabs-v').innerHTML = L.map(n => Pack.available() ? (Zones.cabin(n) ? `<span class="chip sm on">🚪 ${n} · ${DECK_LABEL(Zones.cabin(n).d)}</span>` : `<span class="chip sm late">${n} ?</span>`) : `<span class="chip sm">🚪 ${n}</span>`).join(' ');
+  /* several places: other cabins + other spaces, and the checklist (one line per place + free tasks) */
+  D.cabins = (D.cabins || []).slice(); D.spaces = (D.spaces || []).slice(); D.checklist = clone(D.checklist || []); D.ckPlaces = !!D.ckPlaces;
+  const cabsVal = () => D.cabins.filter(n => n !== cabinOfLoc(D.loc));
+  drawPlaces = () => {
+    D.cabins = cabsVal();
+    const P = jobPlaces(D);
+    $('#fe-places').innerHTML = P.length > 1 || D.cabins.length || D.spaces.length ? P.map((p, i) => `<span class="chip sm ${i === 0 && D.loc ? '' : 'on'} ${p.key.startsWith('c:') && Pack.available() && !Zones.cabin(p.key.slice(2)) ? 'late' : ''}">${p.key.startsWith('c:') ? '🚪' : '📍'} <span translate="no">${esc(p.key.startsWith('c:') ? p.key.slice(2) : p.label)}</span>${p.deck ? ' · ' + DECK_LABEL(p.deck) : ''}${i === 0 && D.loc ? '' : ` <button type="button" class="x" data-rm="${esc(p.key)}" aria-label="Remove">✕</button>`}</span>`).join('') + `<span class="small muted">${P.length} ${I18n.tr('place(s)')}</span>` : '';
+    $$('#fe-places [data-rm]').forEach(b => b.onclick = () => { const k = b.dataset.rm; if (k.startsWith('c:')) D.cabins = D.cabins.filter(n => n !== k.slice(2)); else D.spaces = D.spaces.filter(z => 'z:' + z.zoneId !== k); drawPlaces(); dupLater(); });
+    D.checklist = syncChecklist(D.checklist, P, D.ckPlaces);
+    drawCk();
   };
-  $('#fe-cabs').addEventListener('input', () => { drawCabs(); dupLater(); });
-  drawCabs();
+  const drawCk = () => {
+    $('#fe-ck').innerHTML = D.checklist.map(i => `<li class="${i.done ? 'done' : ''}"><span>${i.done ? '☑' : '☐'}</span><span class="grow" ${i.place ? '' : 'translate="no"'}>${esc(ckText(i))}</span>${i.done ? '' : `<button type="button" class="btn sm ghost" data-ckrm="${i.id}" aria-label="Remove">✕</button>`}</li>`).join('');
+    $$('#fe-ck [data-ckrm]').forEach(b => b.onclick = () => {
+      const it = D.checklist.find(x => x.id === b.dataset.ckrm);
+      if (it.place) { if (it.place.startsWith('c:')) D.cabins = D.cabins.filter(n => 'c:' + n !== it.place); else D.spaces = D.spaces.filter(z => 'z:' + z.zoneId !== it.place); }
+      D.checklist = D.checklist.filter(x => x !== it); drawPlaces();
+    });
+  };
+  const addCabins = () => {
+    const L = parseCabinRanges($('#fe-cabs').value);
+    if (!L.length) { toast('Type cabin numbers, e.g. 445 443 or 410-420.', 'err'); return; }
+    const bad = Pack.available() ? L.filter(n => !Zones.cabin(n)) : [];
+    if (bad.length) toast(I18n.tr('Cabin not found on the plan:') + ' ' + bad.join(', '), 'err', 5000);
+    D.cabins = [...new Set(D.cabins.concat(L))];
+    $('#fe-cabs').value = ''; drawPlaces(); dupLater();
+  };
+  $('#fe-cabs-add').onclick = addCabins;
+  $('#fe-cabs').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addCabins(); } };
+  $('#fe-zones').onclick = async () => {
+    const Z = await pickZones(D);
+    if (!Z) return;
+    Z.forEach(z => { const c = (/^cabin\s+(\d{3})\b/i.exec(z.n) || [])[1]; if (c) { if (!D.cabins.includes(c)) D.cabins.push(c); } else if (!D.spaces.some(x => x.zoneId === z.id) && !(D.loc && D.loc.zoneId === z.id)) D.spaces.push({ zoneId: z.id, deck: z.d, name: z.n }); });
+    drawPlaces(); dupLater();
+  };
+  $('#fe-ckp').onchange = e => { D.ckPlaces = e.target.checked; drawPlaces(); };
+  const addTask = () => { const t = $('#fe-ckt').value.trim(); if (!t) return; D.checklist.push({ id: uid('ck'), text: t, place: '', done: false, at: '', by: '' }); $('#fe-ckt').value = ''; drawCk(); };
+  $('#fe-ckadd').onclick = addTask;
+  $('#fe-ckt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addTask(); } };
+  attachMic($('#fe-ckt'));
+  drawPlaces();
   let extK = jobExt(D);
   $$('#fe-ext .chip').forEach(c => c.onclick = () => { extK = c.dataset.v; $$('#fe-ext .chip').forEach(x => x.classList.toggle('on', x === c)); $('#fe-extn').hidden = !extK; });
   ['#fe-title', '#fe-pxc'].forEach(s => $(s).addEventListener('input', () => dupLater()));
@@ -456,9 +513,12 @@ JobView.edit = (id) => {
     if (!D.cat) { toast('Choose a category: HZD, PAX or Crew.', 'err'); $('#fe-cat').scrollIntoView({ block: 'center' }); return; }
     D.reporter = $('#fe-rpb').value.trim() || (isNew ? uName(Auth.user) : D.reporter || Store.userName(D.createdBy));
     D.pax = paxVal();
+    if ($('#fe-cabs').value.trim()) addCabins();
     const cabins = cabsVal();
     if (Pack.available() && cabins.some(n => !Zones.cabin(n)) && !(await confirmBox(I18n.tr('Cabin not found on the plan:') + ' ' + cabins.filter(n => !Zones.cabin(n)).join(', ') + '. ' + I18n.tr('Save anyway?'), 'Save'))) { $('#fe-cabs').focus(); return; }
-    const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, instructions: D.instructions, loc: D.loc, cabins, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
+    if ($('#fe-ckt').value.trim()) addTask();
+    D.checklist = syncChecklist(D.checklist, jobPlaces(Object.assign({}, D, { cabins })), D.ckPlaces);
+    const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, instructions: D.instructions, loc: D.loc, cabins, spaces: D.spaces, checklist: D.checklist, ckPlaces: D.ckPlaces, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
     if ($('#fe-ext')) {
       const note = $('#fe-extn').value.trim();
       if (extK !== jobExt(D) || (extK && note !== ((D.ext && D.ext.note) || ''))) fields.ext = extK ? { kind: extK, note, date: nowISO(), by: Auth.user.id } : null;
@@ -494,6 +554,40 @@ function similarJobs({ id, title, trade, loc, pax, cabins = [] }) {
     if (why.length) out.push({ j, why, score: why.length + (why.includes('same space') ? 1 : 0) });
   });
   return out.sort((a, b) => b.score - a.score).slice(0, 4);
+}
+
+/* Choose several spaces from the list of the ship's spaces (cabins and others) */
+function pickZones(D) {
+  if (!Pack.available()) { Pack.askImport(() => {}); return Promise.resolve(null); }
+  return new Promise(res => {
+    const sel = new Set();
+    const have = new Set(jobPlaces(D).map(p => p.key));
+    const decks = Pack.decks().slice().reverse();
+    const types = [...new Set(Zones.all().map(z => z.t))].sort();
+    const body = el(`<div><div class="filters"><input type="search" id="pz-q" class="grow" placeholder="Search a space (e.g. 4, laundry, galley…)">
+      <select id="pz-d"><option value="">All decks</option>${decks.map(d => `<option value="${d}" ${App.planDeck === d ? 'selected' : ''}>${DECK_LABEL(d)}</option>`).join('')}</select>
+      <select id="pz-t"><option value="">All types</option>${types.map(t => `<option value="${t}" ${t === 'accommodation' ? 'selected' : ''}>${esc(Zones.typeLabel(t))}</option>`).join('')}</select></div>
+      <div class="row small"><b id="pz-n"></b><span class="spacer"></span><button type="button" class="btn sm" id="pz-all">Tick all shown</button><button type="button" class="btn sm ghost" id="pz-none">Clear</button></div>
+      <div class="pz-list" id="pz-l"></div></div>`);
+    let shown = [];
+    const draw = () => {
+      const q = norm($('#pz-q', body).value).trim(), d = $('#pz-d', body).value, t = $('#pz-t', body).value;
+      shown = Zones.all().filter(z => (!d || z.d === d) && (!t || z.t === t) && (!q || norm(z.n + ' ' + z.id).includes(q)))
+        .sort((a, b) => DECK_ORDER.indexOf(a.d) - DECK_ORDER.indexOf(b.d) || a.n.localeCompare(b.n, undefined, { numeric: true })).slice(0, 300);
+      $('#pz-l', body).innerHTML = shown.map(z => { const k = zkey(z); return `<label class="pz-o ${have.has(k) ? 'muted' : ''}"><input type="checkbox" value="${esc(z.key)}" ${sel.has(z.key) || have.has(k) ? 'checked' : ''} ${have.has(k) ? 'disabled' : ''}><span translate="no">${esc(z.n)}</span><span class="small muted">${DECK_LABEL(z.d)}</span></label>`; }).join('') || '<p class="muted small">No space found</p>';
+      $$('#pz-l input:not([disabled])', body).forEach(i => i.onchange = () => { i.checked ? sel.add(i.value) : sel.delete(i.value); count(); });
+      count();
+    };
+    const zkey = z => { const c = (/^cabin\s+(\d{3})\b/i.exec(z.n) || [])[1]; return c ? 'c:' + c : 'z:' + z.id; };
+    const count = () => { $('#pz-n', body).textContent = I18n.tr(sel.size + ' space(s) selected'); };
+    $('#pz-q', body).oninput = debounce(draw, 150);
+    $('#pz-d', body).onchange = draw; $('#pz-t', body).onchange = draw;
+    $('#pz-all', body).onclick = () => { shown.forEach(z => { if (!have.has(zkey(z))) sel.add(z.key); }); draw(); };
+    $('#pz-none', body).onclick = () => { sel.clear(); draw(); };
+    let ok = false;
+    openModal({ title: 'Choose spaces', body, cls: 'wide', onClose: () => { if (!ok) res(null); }, actions: [{ label: 'Cancel' }, { label: '✔ Add', cls: 'primary', onClick: () => { ok = true; res([...sel].map(k => Zones.find(k)).filter(Boolean)); } }] });
+    draw();
+  });
 }
 
 /* Choose a location on the plan (dialog) */

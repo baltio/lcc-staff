@@ -159,12 +159,16 @@ const Cruises = {
   /* Maintenance Report in the former Excel layout: one tab per trade, + status, completion date, days */
   excel(c) {
     const L = (c ? cruiseJobs(c) : Store.jobs()).filter(j => !j.deleted);
-    const trades = TRADES.filter(t => L.some(j => j.trade === t));
-    if (L.some(j => !j.trade)) trades.push('');
     if (!L.length) { toast('No job reported during this cruise.', 'err'); return; }
     const title = 'Maintenance Report' + (c ? ' — ' + c.code : '');
+    downloadBlob(this.excelBlob(L, title), safeFileName(title + ' ' + todayISO()) + '.xlsx');
+  },
+  /* one sheet per person in charge, like the ship's Maintenance Report */
+  excelBlob(L, title) {
+    const trades = TRADES.filter(t => L.some(j => j.trade === t));
+    if (L.some(j => !j.trade || !TRADES.includes(j.trade))) trades.push('');
     const sheets = trades.map(t => {
-      const R = L.filter(j => (j.trade || '') === t).sort((a, b) => (a.reportedAt || '').localeCompare(b.reportedAt || ''));
+      const R = L.filter(j => (TRADES.includes(j.trade) ? j.trade : '') === t).sort((a, b) => (a.reportedAt || '').localeCompare(b.reportedAt || ''));
       return {
         name: (t ? funcShort(t) : I18n.tr('Not assigned')).toUpperCase().slice(0, 31),
         title: [title, t ? funcLabel(t).toUpperCase() : I18n.tr('Not assigned')],
@@ -181,7 +185,7 @@ const Cruises = {
         })
       };
     });
-    downloadBlob(XlsxWrite.book(sheets), safeFileName(title + ' ' + todayISO()) + '.xlsx');
+    return XlsxWrite.book(sheets);
   }
 };
 

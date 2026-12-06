@@ -40,6 +40,13 @@ const Relay = {
     const b64 = (await blobToDataURL(blob)).split(',')[1];
     return (await this.call('putAtt', { id, name, mime: blob.type || 'application/octet-stream', b64 }, { timeout: 180000 })).fileId;
   },
+  /* storage of the ship's Drive (relay 2.5.0) */
+  async storage(auth) { return this.call('storage', { auth }, { timeout: 60000 }); },
+  async delAtt(auth, fileIds) {
+    let n = 0, permanent = false;
+    for (let i = 0; i < fileIds.length; i += 200) { const r = await this.call('delAtt', { auth, fileIds: fileIds.slice(i, i + 200) }, { timeout: 300000 }); n += r.n; permanent = r.permanent; }
+    return { n, permanent };
+  },
   async getAtt(fileId) {
     const j = await this.call('getAtt', { fileId }, { timeout: 120000 });
     return dataURLToBlob('data:' + (j.mime || 'application/octet-stream') + ';base64,' + j.b64);
@@ -120,6 +127,7 @@ const Sync = {
       Store.data = final;
       await DB.set('data', final);
       Store.dirty = this.content(final) !== this.content(merged);
+      if (Store.migrate()) { Store.dirty = true; await DB.set('data', final); this.schedule(); }
       await DB.set('dirty', Store.dirty);
       Settings.set('lastSync', nowISO());
       Settings.set('lastRev', rev);

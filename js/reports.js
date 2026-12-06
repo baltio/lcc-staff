@@ -17,6 +17,7 @@ const Reports = {
       ['Type', TYPES[jobType(j)].label],
       ['Location', j.loc ? lieuText(j.loc) : '—'],
       ...(jobCabins(j).length > 1 || (j.cabins || []).length ? [['Cabins', jobCabins(j).join(', ')]] : []),
+      ...((j.spaces || []).length ? [['Other places', j.spaces.map(z => z.name + ' (' + DECK_LABEL(z.deck) + ')').join(', ')]] : []),
       ...(jobExt(j) ? [['Needs', EXT[jobExt(j)].long + (j.ext.note ? ' — ' + j.ext.note : '')]] : []),
       ...(Store.cruiseOf(j.reportedAt) ? [['Cruise', cruiseLabel(Store.cruiseOf(j.reportedAt))]] : []),
       ...(Store.links(j).length ? [['Linked jobs', Store.links(j).map(x => x.num + ' ' + x.title).join('\n')]] : []),
@@ -28,6 +29,7 @@ const Reports = {
       ...(Store.isPax(j) && j.status === 'completed' ? [['Guest informed', j.paxInformed ? fmtDateTime(j.paxInformed.date) + ' — ' + Store.userName(j.paxInformed.by) : 'not yet']] : [])
     ] });
     if (j.description) { blocks.push({ t: 'h', text: 'Description' }, { t: 'p', text: j.description }); }
+    if ((j.checklist || []).length) blocks.push({ t: 'h', text: 'Checklist' + ' (' + ckDone(j) + '/' + j.checklist.length + ')' }, { t: 'table', raw: [1], head: ['✓', 'Task / place', 'Done'], rows: j.checklist.map(i => [i.done ? '☑' : '☐', ckText(i), i.done ? fmtDateTime(i.at) + (i.by ? ' — ' + Store.userName(i.by) : '') : '']) });
     if (j.instructions) { blocks.push({ t: 'h', text: 'Instructions' }, { t: 'p', text: j.instructions }); }
     const ph = (j.photos || []).filter(p => !p.deleted);
     if (ph.length) blocks.push({ t: 'imgs', items: await Promise.all(ph.map(async p => { const i = await Exporter.imgFromBlob(p.annotated || p.blob); if (i) i.caption = p.caption || ''; return i; })) });
@@ -60,6 +62,7 @@ const Reports = {
         blocks.push({ t: 'kv', rows: [['Location', j.loc ? lieuText(j.loc) : '—'], ['Due', fmtDate(j.dueDate) + (Store.isLate(j) ? ' (overdue)' : '')], ...(j.pax ? [['Passenger', Store.paxText(j.pax)]] : []), ['Reported by', (j.reporter || Store.userName(j.createdBy)) + ', ' + fmtDate(j.reportedAt)], ['Status', STATUSES[j.status].label + (j.hold ? ' — ' + j.hold.reason : '')]] });
         if (j.description) blocks.push({ t: 'p', text: j.description });
         if (j.instructions) blocks.push({ t: 'p', text: '➤ ' + j.instructions });
+        if ((j.checklist || []).length) blocks.push({ t: 'p', text: j.checklist.map(i => (i.done ? '☑ ' : '☐ ') + ckText(i)).join('   ') });
         if (withPhotos) {
           const ph = (j.photos || []).filter(p => !p.deleted).slice(0, 2);
           if (ph.length) blocks.push({ t: 'imgs', width: 32, items: await Promise.all(ph.map(p => Exporter.imgFromBlob(p.annotated || p.blob, 700))) });

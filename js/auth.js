@@ -107,6 +107,7 @@ const Auth = {
   enter(uid, pin) {
     this.fails = 0;
     this.user = Store.user(uid); this.pin = pin;
+    localStorage.setItem('lcc.m.last', uid);
     this.touch();
     return { ok: true };
   },
@@ -203,8 +204,10 @@ const Lock = {
       return;
     }
     const groups = Object.keys(PROFILES).map(p => [p, users.filter(u => profileOf(u) === p)]).filter(g => g[1].length);
+    const last = users.find(u => u.id === localStorage.getItem('lcc.m.last'));
     root.innerHTML = `${this.head()}
       <div class="lock-body">
+        ${last ? `<button class="resume" data-u="${last.id}">${avatarHTML(last, 'lg')}<span><small>${I18n.tr('Continue as')}</small><b>${esc(uName(last))}</b><span>${esc(uSub(last))}</span></span><span class="go">›</span></button>` : ''}
         <h2>Who is signing in?</h2>
         ${users.length > 8 ? `<input type="search" id="lk-q" placeholder="Search a name or function" value="${esc(this.q)}">` : ''}
         <div id="lk-tiles">${groups.map(([p, L]) => `<h3>${PROFILES[p].label}</h3><div class="tiles">${L.map(u => `<button class="tile" data-u="${u.id}" data-s="${esc(norm((u.name || '') + ' ' + funcLabel(u.func)))}">${avatarHTML(u, 'lg')}<b>${esc(uName(u))}</b><span>${esc(uSub(u))}</span></button>`).join('')}</div>`).join('')}</div>
@@ -212,7 +215,7 @@ const Lock = {
         <div class="lock-install">${Install.btn('sm')}</div>
         ${Relay.demo() ? '<p class="small lock-note">Demo mode — data stays on this device. PIN of every demo profile: <b>1234</b>.</p>' : ''}
       </div>`;
-    $$('.tile', root).forEach(b => b.onclick = () => this.pinScreen(Store.user(b.dataset.u)));
+    $$('.tile, .resume', root).forEach(b => b.onclick = () => this.pinScreen(Store.user(b.dataset.u)));
     $$('[data-lang]', root).forEach(b => b.onclick = () => { if (b.dataset.lang !== I18n.lang) { I18n.set(b.dataset.lang); location.reload(); } });
     const q = $('#lk-q', root);
     if (q) {
@@ -227,11 +230,16 @@ const Lock = {
     const root = $('#lock');
     root.innerHTML = `${this.head()}<div class="lock-body pin-box">
       <div class="pin-who">${avatarHTML(u, 'xl')}<b>${esc(uName(u))}</b><span>${esc(uSub(u))}</span></div>
-      ${pinPadHTML()}</div>`;
+      ${pinPadHTML()}
+      <label class="pin-stay"><input type="checkbox" id="pin-stay" ${Auth.lockMinutes() === 0 ? 'checked' : ''}> ${I18n.tr('Stay signed in on this device')}<small>${I18n.tr('The app opens again on this profile, without the PIN. Not on a shared PC.')}</small></label></div>`;
     const box = $('.pin-box', root);
     bindPinPad(box, async pin => {
       const r = await Auth.login(u.id, pin);
       if (!r.ok) return r.error;
+      const stay = $('#pin-stay', root);
+      if (stay && stay.checked) Settings.set('autoLock', 0);
+      else if (stay && Auth.lockMinutes() === 0) Settings.set('autoLock', 15);
+      Auth.touch();
       this.hide();
       App.onLogin();
       return null;
