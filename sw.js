@@ -1,9 +1,9 @@
 /* LCC Maintenance service worker: offline use + notifications. Change VERSION for each release. */
-const VERSION = 'lcc-maint-2.7.1';
+const VERSION = 'lcc-maint-2.8.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/icons.js', 'js/qr.js', 'js/scan.js', 'js/vendor/jsQR.js', 'js/problems.js', 'js/db.js', 'js/i18n.js', 'js/store.js', 'js/merge.js', 'js/relay.js', 'js/auth.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',
-  'js/exporter.js', 'js/reports.js', 'js/views.js', 'js/views-job.js', 'js/views-admin.js', 'js/app.js',
+  'js/exporter.js', 'js/reports.js', 'js/xlsx.js', 'js/import-report.js', 'js/cruises.js', 'js/views.js', 'js/views-job.js', 'js/views-admin.js', 'js/app.js',
   'img/icon-192.png', 'img/icon-512.png', 'img/icon-96.png', 'img/icon-maskable-512.png',
   'img/illus/banquise.webp', 'img/illus/aurore.webp', 'img/illus/passerelle.webp',
   'img/illus/tempete.webp', 'img/illus/fleurs-glace.webp', 'img/illus/passerelle-nuit.webp', 'img/illus/glacier.webp', 'img/illus/blizzard.webp',

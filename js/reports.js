@@ -3,7 +3,8 @@
 
 const Reports = {
   jobRow(j) {
-    return [j.num, prioText(j), j.title + (j.loc ? '\n📍 ' + lieuText(j.loc) : ''), inChargeText(j), STATUSES[j.status].label + (j.status === 'on_hold' && j.hold ? ' — ' + j.hold.reason : ''), fmtDate(j.dueDate) + (Store.isLate(j) ? ' (overdue)' : '')];
+    const cab = (j.cabins || []).length ? '\n🚪 ' + jobCabins(j).join(' ') : '';
+    return [j.num, prioText(j), j.title + (j.loc ? '\n📍 ' + lieuText(j.loc) : '') + cab, inChargeText(j), STATUSES[j.status].label + (j.status === 'on_hold' && j.hold ? ' — ' + j.hold.reason : '') + (jobExt(j) ? ' — ' + EXT[jobExt(j)].label : ''), fmtDate(j.dueDate) + (Store.isLate(j) ? ' (overdue)' : '')];
   },
   head: ['No.', 'Priority', 'Job / location', 'In charge', 'Status', 'Due'],
 
@@ -15,6 +16,10 @@ const Reports = {
       ['Priority', PRIOS[jobLevel(j)].label],
       ['Type', TYPES[jobType(j)].label],
       ['Location', j.loc ? lieuText(j.loc) : '—'],
+      ...(jobCabins(j).length > 1 || (j.cabins || []).length ? [['Cabins', jobCabins(j).join(', ')]] : []),
+      ...(jobExt(j) ? [['Needs', EXT[jobExt(j)].long + (j.ext.note ? ' — ' + j.ext.note : '')]] : []),
+      ...(Store.cruiseOf(j.reportedAt) ? [['Cruise', cruiseLabel(Store.cruiseOf(j.reportedAt))]] : []),
+      ...(Store.links(j).length ? [['Linked jobs', Store.links(j).map(x => x.num + ' ' + x.title).join('\n')]] : []),
       ...(j.pax ? [['Passenger', Store.paxText(j.pax)]] : []),
       ['Reported by', (j.reporter || Store.userName(j.createdBy)) + ' — ' + fmtDateTime(j.reportedAt)],
       ['Created by', Store.userLabel(j.createdBy)],
@@ -91,7 +96,28 @@ const Reports = {
     if (late.length) blocks.push({ t: 'h', text: 'Overdue' }, { t: 'table', raw: [2], head: this.head, rows: late.map(j => this.jobRow(j)) });
     if (hold.length) blocks.push({ t: 'h', text: 'On hold' }, { t: 'table', raw: [1, 3], head: ['No.', 'Job', 'In charge', 'Reason', 'Expected'], rows: hold.map(j => [j.num, j.title, inChargeText(j), Store.holdText(j.hold), j.hold && j.hold.eta ? fmtDate(j.hold.eta) : '—']) });
     if (done.length) blocks.push({ t: 'h', text: 'Completed in the period' }, { t: 'table', raw: [1, 2], head: ['No.', 'Job', 'Completed by', 'On', 'Checked'], rows: done.map(j => [j.num, j.title, Store.userName(j.completion.by), fmtDate(j.completion.date), j.verified ? '✔' : '']) });
+    const ext = act.filter(j => jobExt(j));
+    if (ext.length) blocks.push({ t: 'h', text: 'Technical stop / outside contractor' }, { t: 'table', raw: [1, 3], head: ['No.', 'Job', 'In charge', 'Needs'], rows: ext.map(j => [j.num, j.title, inChargeText(j), EXT[jobExt(j)].label + (j.ext.note ? ' — ' + j.ext.note : '')]) });
     blocks.push({ t: 'h', text: 'All active jobs' }, { t: 'table', raw: [2], head: this.head, rows: act.map(j => this.jobRow(j)) });
     return { title: 'Maintenance report ' + fmtDate(to), subtitle: 'Maintenance report', filename: 'Maintenance_report_' + to, blocks };
+  },
+
+  /* report of one cruise: what was reported during it, what was done, what is left for the next one */
+  cruiseDoc(c) {
+    const L = cruiseJobs(c).filter(j => !j.deleted);
+    const done = L.filter(j => j.status === 'completed');
+    const open = Store.sort(L.filter(j => Store.isActive(j)));
+    const days = j => j.completion ? daysBetween(j.reportedAt.slice(0, 10), j.completion.date.slice(0, 10)) : null;
+    const dd = done.map(days).filter(x => x != null);
+    const blocks = [{ t: 'title', text: 'Cruise report — ' + cruiseLabel(c), sub: cruiseDates(c) + ([c.embark, c.disembark].some(Boolean) ? ' · ' + [c.embark, c.disembark].filter(Boolean).join(' → ') : '') }];
+    blocks.push({ t: 'kv', rows: [['Jobs reported', String(L.length)], ['Jobs completed', String(done.length)], ['Still open', String(open.length)], ['HZD / PAX reported', String(L.filter(j => ['hzd', 'pax'].includes(jobCat(j))).length)], ['Average time to complete', dd.length ? (dd.reduce((a, b) => a + b, 0) / dd.length).toFixed(1) + ' d' : '—'], ['Technical stop / outside contractor', String(L.filter(j => jobExt(j)).length)]] });
+    blocks.push({ t: 'h', text: 'By person in charge' }, { t: 'table', head: ['Person in charge', 'Reported', 'Completed', 'Still open'], rows: TRADES.map(t => [funcLabel(t), L.filter(j => j.trade === t).length, done.filter(j => j.trade === t).length, open.filter(j => j.trade === t).length].map(String)).filter(r => r[1] !== '0') });
+    const cab = {};
+    L.forEach(j => jobCabins(j).forEach(n => { (cab[n] = cab[n] || []).push(j); }));
+    const rep = Object.entries(cab).filter(([, v]) => v.length > 1).sort((a, b) => b[1].length - a[1].length);
+    if (rep.length) blocks.push({ t: 'h', text: 'Cabins with several jobs' }, { t: 'table', raw: [2], head: ['Cabin', 'Jobs', 'Problems'], rows: rep.map(([n, v]) => [n, String(v.length), v.map(j => j.num + ' ' + j.title).join('\n')]) });
+    if (open.length) blocks.push({ t: 'h', text: 'Still open at the end of the cruise' }, { t: 'table', raw: [2], head: this.head, rows: open.map(j => this.jobRow(j)) });
+    if (done.length) blocks.push({ t: 'h', text: 'Completed' }, { t: 'table', raw: [1, 2], head: ['No.', 'Job', 'Completed by', 'On', 'Days'], rows: done.map(j => [j.num, j.title, Store.userName(j.completion.by), fmtDate(j.completion.date), String(days(j))]) });
+    return { title: 'Cruise report ' + c.code, subtitle: 'Cruise report', filename: 'Cruise_report_' + c.code, blocks };
   }
 };

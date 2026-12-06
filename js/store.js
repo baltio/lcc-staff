@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.7.1';
+const APP_VERSION = '2.8.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -95,6 +95,23 @@ const HOLD_REASONS = ['Waiting for spare part', 'Waiting for access / cabin occu
 const DECK_ORDER = ['DKDB', 'DK01', 'DK02', 'DK03', 'DK04', 'DK05', 'DK06', 'DK07', 'DK08', 'DK09', 'DK10'];
 const DECK_LABEL = d => { const w = typeof I18n !== 'undefined' && I18n.lang === 'fr' ? 'Pont ' : 'Deck '; return !d ? '' : d === 'DKDB' ? w + '00' : /^DK\d+$/.test(d) ? w + d.slice(2) : d; };
 const COLLECTIONS = ['jobs', 'users', 'blobIndex', 'shared'];
+/* Work that cannot be done by the crew at sea: kept open, listed apart, never counted as overdue */
+const EXT = {
+  shipyard: { label: 'Technical stop', long: 'Technical stop / shipyard', ico: '🏗' },
+  contractor: { label: 'Outside contractor', long: 'Needs an outside contractor', ico: '👷' }
+};
+const jobExt = j => j && j.ext && EXT[j.ext.kind] ? j.ext.kind : '';
+
+/* ---------- Cabins: the cabin of the location, the passenger's cabin and the other cabins concerned ---------- */
+function cabinOfLoc(l) { const m = l && /^\s*(?:cabin|cabine)\s+(\d{3})\b/i.exec(l.zoneName || ''); return m ? m[1] : ''; }
+function parseCabins(text) { return [...new Set((String(text || '').match(/\b[2-9]\d{2}\b/g) || []))]; }
+function jobCabins(j) {
+  const s = new Set();
+  const c = cabinOfLoc(j.loc); if (c) s.add(c);
+  const p = String((j.pax && j.pax.cabin) || '').replace(/\D/g, ''); if (/^[2-9]\d\d$/.test(p)) s.add(p);
+  (j.cabins || []).forEach(x => s.add(String(x)));
+  return [...s].sort();
+}
 
 function emptyData() {
   const d = { format: DATA_FORMAT, rev: 0, updatedAt: nowISO() };
@@ -201,7 +218,7 @@ const Store = {
   },
   updateJob(id, patch) {
     const j = this.job(id); if (!j) return;
-    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger' };
+    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger', cabins: 'cabins', ext: 'technical stop / contractor' };
     const changed = [];
     Object.keys(patch).forEach(k => {
       if (JSON.stringify(j[k]) === JSON.stringify(patch[k])) return;
@@ -291,9 +308,57 @@ const Store = {
     this.save();
   },
 
+  /* technical stop / outside contractor (null = done on board) */
+  setExt(id, ext) {
+    const j = this.job(id); if (!j) return;
+    const old = jobExt(j);
+    j.ext = ext && EXT[ext.kind] ? { kind: ext.kind, note: (ext.note || '').trim(), date: nowISO(), by: Auth.user ? Auth.user.id : '' } : null;
+    j.updatedAt = nowISO();
+    j.journal.push(this.entry('edit', j.ext ? EXT[j.ext.kind].long + (j.ext.note ? '\n' + j.ext.note : '') : 'To be done on board (' + EXT[old].label + ' removed)'));
+    this.save();
+  },
+  /* linked jobs (both ways) */
+  link(a, b, on = true) {
+    const A = this.job(a), B = this.job(b); if (!A || !B || a === b) return;
+    [[A, B], [B, A]].forEach(([x, y]) => {
+      const L = (x.links || []).filter(k => k !== y.id);
+      x.links = on ? L.concat(y.id) : L;
+      x.updatedAt = nowISO();
+      x.journal.push(this.entry('edit', (on ? 'Linked to ' : 'Unlinked from ') + y.num));
+    });
+    this.save();
+  },
+  links(j) { return (j.links || []).map(k => this.job(k)).filter(x => x && !x.deleted); },
+
+  /* ---------- Cruises and shared settings (collection "shared") ---------- */
+  cruises() { return Object.values(this.data.shared).filter(r => r && r.kind === 'cruise' && !r.deleted && r.from).sort((a, b) => a.from.localeCompare(b.from)); },
+  cruise(id) { const c = this.data.shared[id]; return c && c.kind === 'cruise' && !c.deleted ? c : null; },
+  /* cruise during which something happened (turnaround day: morning = cruise ending, afternoon = cruise starting) */
+  cruiseOf(iso) {
+    if (!iso) return null;
+    const t = new Date(iso); if (isNaN(t)) return null;
+    const d = iso.length <= 10 ? iso : toISODate(t);
+    const L = this.cruises().filter(c => c.from <= d && d <= (c.to || c.from));
+    if (L.length < 2) return L[0] || null;
+    const am = iso.length > 10 && t.getHours() < 12;
+    return (am ? L.find(c => c.to === d) : L.find(c => c.from === d)) || L[L.length - 1];
+  },
+  currentCruise() { return this.cruiseOf(nowISO()); },
+  saveCruise(c) {
+    const t = nowISO();
+    if (!c.id) { c.id = uid('cr'); c.createdAt = t; }
+    c.kind = 'cruise'; c.updatedAt = t;
+    this.data.shared[c.id] = Object.assign({ code: '', name: '', from: '', to: '', embark: '', disembark: '', notes: '', deleted: false }, this.data.shared[c.id] || {}, c);
+    this.save();
+    return this.data.shared[c.id];
+  },
+  deleteCruise(id) { const c = this.data.shared[id]; if (!c) return; c.deleted = true; c.updatedAt = nowISO(); this.save(); },
+  cfg(key, def = {}) { const r = this.data.shared['cfg_' + key]; return Object.assign({}, def, r || {}); },
+  setCfg(key, v) { this.data.shared['cfg_' + key] = Object.assign({}, v, { id: 'cfg_' + key, kind: 'config', updatedAt: nowISO(), by: Auth.user ? Auth.user.id : '' }); this.save(); },
+
   /* ---------- Computed state ---------- */
   isActive(j) { return j.status !== 'completed' && !j.deleted; },
-  isLate(j) { return this.isActive(j) && !!j.dueDate && j.dueDate < todayISO(); },
+  isLate(j) { return this.isActive(j) && !jobExt(j) && !!j.dueDate && j.dueDate < todayISO(); },
   daysLeft(j) { return j.dueDate ? daysBetween(todayISO(), j.dueDate) : null; },
   /* in charge: named technician, or any technician of the trade when nobody is named */
   isInCharge(j, u) { return !!u && ((j.assignees || []).includes(u.id) || (!(j.assignees || []).length && !!j.trade && j.trade === u.func)); },

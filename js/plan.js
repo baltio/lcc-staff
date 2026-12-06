@@ -14,6 +14,13 @@ const Zones = {
   all() { this.init(); return window.LCC_ZONES || []; },
   deckZones(d) { this.init(); return this.byDeck[d] || []; },
   find(key) { this.init(); return this.all().find(z => z.key === key); },
+  /* plan space of a cabin number ('617' → zone "cabin 617") */
+  cabin(n) {
+    if (!this._cab) { this._cab = {}; this.all().forEach(z => { const m = /^cabin\s+(\d{3})\b/i.exec(z.n); if (m && !this._cab[m[1]]) this._cab[m[1]] = z; }); }
+    return this._cab[String(n)] || null;
+  },
+  /* location object of a zone (centre of the space) */
+  locOf(z, precision = '') { const [x, y] = this.center(z); return { deck: z.d, x: Math.round(x), y: Math.round(y), zoneKey: z.key, zoneId: z.id, zoneName: z.n, mvz: z.m, type: z.t, precision }; },
   hit(deck, x, y) {
     const zs = this.deckZones(deck);
     let best = null, bestArea = Infinity;

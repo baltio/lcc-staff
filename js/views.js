@@ -28,8 +28,8 @@ function jobCard(j, sel) {
     ${ph ? `<img class="thumb" data-blob="${ph}" alt="">` : ''}
     <div class="grow">
       <div class="t">${j.title ? ut(j.title) : '(no title)'}</div>
-      <div class="meta"><span>${esc(j.num)}</span><span>${j.trade ? funcIcon(j.trade) + ' ' : ico('user') + ' '}${esc(inChargeText(j))}</span>${j.loc ? `<span>${ico('pin')} ${esc(j.loc.zoneName || '')}${j.loc.deck ? ' · ' + DECK_LABEL(j.loc.deck) : ''}</span>` : ''}</div>
-      <div class="badges">${prioBadge(j)}${j.pax && j.pax.lang ? ` <span class="badge">🗣 ${esc(j.pax.lang)}</span>` : ''} ${statusBadge(j.status)} ${dueBadge(j)} ${v ? '<span class="badge verify">✔ To check</span>' : ''}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${Store.isHoldLate(j) ? '<span class="badge late">Part late</span>' : ''}</div>
+      <div class="meta"><span>${esc(j.num)}</span><span>${j.trade ? funcIcon(j.trade) + ' ' : ico('user') + ' '}${esc(inChargeText(j))}</span>${j.loc ? `<span>${ico('pin')} ${esc(j.loc.zoneName || '')}${j.loc.deck ? ' · ' + DECK_LABEL(j.loc.deck) : ''}</span>` : ''}${(j.cabins || []).length ? `<span class="cabs" translate="no">🚪 ${esc(jobCabins(j).join(' '))}</span>` : ''}${(j.links || []).length ? `<span>🔗 ${j.links.length}</span>` : ''}</div>
+      <div class="badges">${prioBadge(j)}${j.pax && j.pax.lang ? ` <span class="badge">🗣 ${esc(j.pax.lang)}</span>` : ''} ${statusBadge(j.status)} ${dueBadge(j)} ${v ? '<span class="badge verify">✔ To check</span>' : ''}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${Store.isHoldLate(j) ? '<span class="badge late">Part late</span>' : ''}${jobExt(j) ? `<span class="badge ext">${EXT[jobExt(j)].ico} ${EXT[jobExt(j)].label}</span>` : ''}</div>
     </div></a>`;
 }
 function emptyState(msg, action) { return `<div class="empty"><div class="empty-ico">${ico('compass')}</div><p>${msg}</p>${action || ''}</div>`; }
@@ -87,6 +87,7 @@ Views.homeManager = () => {
   const hold = Store.sort(act.filter(j => j.status === 'on_hold'));
   const check = all.filter(j => Store.toVerify(j)).sort((a, b) => (b.completion?.date || '').localeCompare(a.completion?.date || ''));
   const created = act.filter(j => j.status === 'created');
+  const ext = Store.sort(act.filter(j => jobExt(j)));
   const sc = App.filters.s === 'all' ? null : Store.scopeOf();
   const byTrade = (sc || TRADES).map(t => { const L = act.filter(j => j.trade === t); return { key: t, label: funcIcon(t) + ' ' + funcLabel(t), n: L.length, late: L.filter(j => Store.isLate(j)).length }; }).filter(r => r.n);
   const unassigned = act.filter(j => !j.trade && !(j.assignees || []).length);
@@ -101,6 +102,7 @@ Views.homeManager = () => {
       <a class="kpi soon" href="#/jobs?v=on_hold"><div class="v">${hold.length}</div><div class="l">On hold</div></a>
       <a class="kpi ok" href="#/jobs?v=check"><div class="v">${check.length}</div><div class="l">Completed — to check</div></a>
     </div>
+    ${cruiseStrip()}
     ${informHTML()}
       <div class="grid grid-2 mt">
       <div>
@@ -113,11 +115,21 @@ Views.homeManager = () => {
           ${unassigned.length ? `<p><a class="badge late" href="#/jobs?v=unassigned">${unassigned.length} job(s) without person in charge →</a></p>` : ''}</div>
         <div class="card"><h2>Active jobs by person in charge</h2>${barsHTML(byTrade, r => '#/jobs?v=active&t=' + r.key)}</div>
         <div class="card"><h2>By technician</h2>${barsHTML(byTech, r => '#/jobs?v=active&a=' + r.key)}<p class="small muted">Red: overdue.</p></div>
+        ${ext.length ? `<div class="card"><h2>🏗 Technical stop / outside contractor (${ext.length})</h2><ul class="linklist">${ext.slice(0, 8).map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}<br><span class="muted small">${EXT[jobExt(j)].ico} ${EXT[jobExt(j)].label}${j.ext.note ? ' — <span translate="no">' + esc(j.ext.note) + '</span>' : ''}</span></a></li>`).join('')}</ul>${ext.length > 8 ? `<p><a href="#/jobs?v=ext">All →</a></p>` : ''}</div>` : ''}
       </div>
     </div>`;
   bindScope(Views.homeManager);
   Blobs.hydrate($('#view')); bindInform();
 };
+
+/* the cruise in progress, on the manager dashboard */
+function cruiseStrip() {
+  const c = Store.currentCruise();
+  if (!c) return Store.cruises().length ? '' : `<p class="small muted mt">${ico('ship')} <a href="#/cruises">Enter the cruise schedule</a> to follow the jobs per cruise.</p>`;
+  const L = cruiseJobs(c);
+  const len = daysBetween(c.from, c.to || c.from) + 1, day = daysBetween(c.from, todayISO()) + 1;
+  return `<a class="cr-strip mt" href="#/cruises">${ico('ship')}<b translate="no">${esc(c.code)}</b><span class="grow" translate="no">${esc(Itinerary.todayText() || c.name || '')}</span><span class="small">${I18n.tr('day')} ${day}/${len}</span><span class="badge">${L.length} job(s)</span>${L.filter(j => Store.isActive(j)).length ? `<span class="badge late">${L.filter(j => Store.isActive(j)).length} open</span>` : ''}</a>`;
+}
 
 Views.homeService = () => {
   const mine = Store.visibleJobs();
@@ -179,8 +191,8 @@ function bindMsel(id, opts, onChange) {
 document.addEventListener('click', e => $$('details.msel[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 
 const VIEWS_BY_PROFILE = {
-  manager: [['active', 'Active'], ['late', 'Overdue'], ['created', 'Created'], ['in_progress', 'In progress'], ['on_hold', 'On hold'], ['check', 'To check'], ['completed', 'Completed'], ['unassigned', 'No person in charge'], ['all', 'All'], ['deleted', '🗑 Deleted']],
-  technician: [['mine', 'My jobs'], ['active', 'Active (my trade)'], ['on_hold', 'On hold'], ['completed', 'Completed'], ['all', 'All']],
+  manager: [['active', 'Active'], ['late', 'Overdue'], ['created', 'Created'], ['in_progress', 'In progress'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['check', 'To check'], ['completed', 'Completed'], ['unassigned', 'No person in charge'], ['all', 'All'], ['deleted', '🗑 Deleted']],
+  technician: [['mine', 'My jobs'], ['active', 'Active (my trade)'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['completed', 'Completed'], ['all', 'All']],
   service: [['active', 'In progress'], ['completed', 'Completed'], ['all', 'All']]
 };
 const SOLO_VIEWS = ['all', 'deleted'];
@@ -191,6 +203,7 @@ function viewMatch(j, v, u) {
     case 'late': return Store.isLate(j);
     case 'created': case 'in_progress': case 'on_hold': case 'completed': return j.status === v;
     case 'check': return Store.toVerify(j);
+    case 'ext': return Store.isActive(j) && !!jobExt(j);
     case 'unassigned': return Store.isActive(j) && !j.trade && !(j.assignees || []).length;
     default: return true;
   }
@@ -198,18 +211,22 @@ function viewMatch(j, v, u) {
 /* filters kept between visits: views (status) and the drop-downs are lists, several values allowed */
 function normFilters(F, prof) {
   const arr = x => Array.isArray(x) ? x : x ? [x] : [];
-  ['v', 'cat', 'lvl', 't', 'a', 'deck'].forEach(k => { F[k] = arr(F[k]); });
+  ['v', 'cat', 'lvl', 't', 'a', 'deck', 'cr'].forEach(k => { F[k] = arr(F[k]); });
+  F.cr = F.cr.filter(id => Store.cruise(id));
+  if (!JOB_SORTS.some(x => x[0] === F.sort)) F.sort = 'prio';
   const ok = VIEWS_BY_PROFILE[prof].map(x => x[0]);
   F.v = F.v.filter(v => ok.includes(v));
   if (!F.v.length) F.v = [ok[0]];
 }
+const JOB_SORTS = [['prio', 'Priority'], ['due', 'Due date'], ['created', 'Creation date'], ['cabin', 'Cabin'], ['num', 'Job number']];
 Views.jobs = (params, selId) => {
   App.setTitle(Auth.isManager() ? 'Jobs' : Auth.profile() === 'technician' ? 'My jobs' : 'My reports');
   const prof = Auth.profile();
   const F = App.filters;
   if (params) {
     App._pick = null;
-    Object.assign(F, { v: params.v ? [params.v] : [], cat: [], lvl: [], t: params.t ? [params.t] : [], a: params.a ? [params.a] : [], deck: params.deck ? [params.deck] : [], q: '' });
+    Object.assign(F, { v: params.v ? [params.v] : params.cr ? ['all'] : [], cat: [], lvl: [], t: params.t ? [params.t] : [], a: params.a ? [params.a] : [], deck: params.deck ? [params.deck] : [], cr: params.cr ? [params.cr] : [], q: params.q || '' });
+    if (params.sort) F.sort = params.sort;
     if (params.p === 'urgent') F.cat = ['hzd', 'pax'];
     else if (CATS.includes(params.p)) F.cat = [params.p];
     else if (LEVELS.includes(params.p)) F.lvl = [params.p];
@@ -221,7 +238,8 @@ Views.jobs = (params, selId) => {
     lvl: LEVELS.map(k => [k, PRIOS[k].label]),
     t: TRADES.map(t => [t, funcLabel(t)]),
     a: mgr ? Store.techniciansOf().map(u => [u.id, Store.userLabel(u.id)]) : [],
-    deck: (Pack.available() ? Pack.decks() : DECK_ORDER).slice().reverse().map(d => [d, DECK_LABEL(d)])
+    deck: (Pack.available() ? Pack.decks() : DECK_ORDER).slice().reverse().map(d => [d, DECK_LABEL(d)]),
+    cr: Store.cruises().slice().reverse().map(c => [c.id, c.code + (c.name ? ' — ' + c.name : '') + ' (' + fmtDate(c.from, { day: '2-digit', month: 'short' }) + ')'])
   };
   $('#view').innerHTML = `
     <div class="split"><div>
@@ -234,6 +252,8 @@ Views.jobs = (params, selId) => {
         ${prof !== 'service' ? mselHTML('ft', 'All persons in charge', O.t, F.t) : ''}
         ${mgr ? mselHTML('fa', 'All technicians', O.a, F.a) : ''}
         ${mselHTML('fdeck', 'All decks', O.deck, F.deck)}
+        ${O.cr.length && prof !== 'service' ? mselHTML('fcr', 'All cruises', O.cr, F.cr) : ''}
+        <label class="sortsel small">Sort <select id="fsort">${JOB_SORTS.map(([k, l]) => `<option value="${k}" ${F.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <button class="btn sm ghost" id="freset" hidden>✕ Reset filters</button>
       </div>
       <div class="row" style="margin-bottom:.5rem"><span class="muted small" id="fcount"></span><span class="spacer"></span>${mgr ? '<button class="btn sm" id="fpick">☑ Select jobs</button><button class="btn sm" id="fexport">🖨 Export this list</button>' : ''}</div>
@@ -252,12 +272,19 @@ Views.jobs = (params, selId) => {
       if (F.t.length && !F.t.includes(j.trade)) return false;
       if (F.a.length && !F.a.some(x => (j.assignees || []).includes(x))) return false;
       if (F.deck.length && (!j.loc || !F.deck.includes(j.loc.deck))) return false;
-      if (q && !norm([j.num, j.title, j.description, j.instructions, lieuText(j.loc), inChargeText(j), Store.userName(j.createdBy), j.reporter, Store.paxText(j.pax)].join(' ')).includes(q)) return false;
+      if (F.cr.length) { const c = Store.cruiseOf(j.reportedAt); if (!c || !F.cr.includes(c.id)) return false; }
+      if (q && !(/^\d{3}$/.test(q.trim()) && jobCabins(j).includes(q.trim())) && !norm([j.num, j.title, j.description, j.instructions, lieuText(j.loc), jobCabins(j).map(c => 'cabin ' + c).join(' '), inChargeText(j), Store.userName(j.createdBy), j.reporter, Store.paxText(j.pax)].join(' ')).includes(q)) return false;
       return true;
     });
-    if (F.v.every(v => v === 'completed' || v === 'check')) L.sort((a, b) => (b.completion?.date || '').localeCompare(a.completion?.date || ''));
-    else L = Store.sort(L);
+    if (F.sort === 'prio' && F.v.every(v => v === 'completed' || v === 'check')) L.sort((a, b) => (b.completion?.date || '').localeCompare(a.completion?.date || ''));
+    else L = F.sort === 'prio' || F.sort === 'cabin' ? Store.sort(L) : calSort(L, F.sort);
     return L;
+  };
+  /* sort by cabin: one group per cabin (a job with several cabins is under each of them) */
+  const cabinGroups = L => {
+    const g = new Map(), none = [];
+    L.forEach(j => { const c = jobCabins(j); if (!c.length) none.push(j); c.forEach(n => { if (!g.has(n)) g.set(n, []); g.get(n).push(j); }); });
+    return [...[...g.entries()].sort((a, b) => a[0].localeCompare(b[0])), ...(none.length ? [['', none]] : [])];
   };
   const wide = () => matchMedia('(min-width:1100px)').matches;
   const pick = () => App._pick;
@@ -271,8 +298,11 @@ Views.jobs = (params, selId) => {
     const L = list();
     App._jobList = L;
     $('#fcount').textContent = L.length + ' job(s)';
-    $('#freset').hidden = !(F.cat.length || F.lvl.length || F.t.length || F.a.length || F.deck.length || F.q);
-    $('#flist').innerHTML = L.length ? L.map(j => jobCard(j, j.id === App.selected).replace('class="fcard ', `class="fcard ${pick() && pick().has(j.id) ? 'picked' : ''} `)).join('') : emptyState('No job matches these filters.');
+    $('#freset').hidden = !(F.cat.length || F.lvl.length || F.t.length || F.a.length || F.deck.length || F.cr.length || F.q);
+    const card = j => jobCard(j, j.id === App.selected).replace('class="fcard ', `class="fcard ${pick() && pick().has(j.id) ? 'picked' : ''} `);
+    $('#flist').innerHTML = !L.length ? emptyState('No job matches these filters.')
+      : F.sort === 'cabin' ? cabinGroups(L).map(([n, G]) => `<div class="grp-h">${n ? `🚪 ${I18n.tr('Cabin')} <b translate="no">${esc(n)}</b>` : I18n.tr('No cabin')}<span class="muted small">${G.length} job(s)${n && Zones.cabin && Pack.available() && Zones.cabin(n) ? ' · ' + DECK_LABEL(Zones.cabin(n).d) : ''}</span></div>${G.map(card).join('')}`).join('')
+      : L.map(card).join('');
     Blobs.hydrate($('#flist'));
     pickCount();
     $$('#flist .fcard').forEach(a => a.addEventListener('click', e => {
@@ -299,8 +329,9 @@ Views.jobs = (params, selId) => {
     $$('#fv .chip').forEach(x => x.classList.toggle('on', F.v.includes(x.dataset.v)));
     draw();
   });
-  [['fcat', 'cat'], ['flvl', 'lvl'], ['ft', 't'], ['fa', 'a'], ['fdeck', 'deck']].forEach(([id, k]) => bindMsel(id, O[k], v => { F[k] = v; draw(); }));
-  $('#freset').onclick = () => { Object.assign(F, { cat: [], lvl: [], t: [], a: [], deck: [], q: '' }); Views.jobs(); };
+  [['fcat', 'cat'], ['flvl', 'lvl'], ['ft', 't'], ['fa', 'a'], ['fdeck', 'deck'], ['fcr', 'cr']].forEach(([id, k]) => bindMsel(id, O[k], v => { F[k] = v; draw(); }));
+  $('#fsort').onchange = e => { F.sort = e.target.value; draw(); };
+  $('#freset').onclick = () => { Object.assign(F, { cat: [], lvl: [], t: [], a: [], deck: [], cr: [], q: '' }); Views.jobs(); };
   bindScope(() => { $$('#scope .chip').forEach(x => x.classList.toggle('on', x.dataset.s === (F.s === 'all' ? 'all' : 'mine'))); draw(); });
   const ex = $('#fexport'); if (ex) ex.onclick = () => Exporter.dialog(async () => Reports.listDoc(App._jobList, 'Jobs — ' + $$('#fv .chip.on').map(c => c.textContent).join(' + ')), { subject: 'Jobs — Le Commandant Charcot' });
   // managers: tick several jobs, then export / send them as one document
@@ -377,8 +408,12 @@ Views.plan = (params) => {
     return;
   }
   const F = App.planF = Object.assign(pcDefaults(), App.planF || {});
-  const filtered = () => Store.visibleJobs().filter(j => j.loc && j.loc.deck && pcMatch(F, j));
-  const pinsOf = L => L.filter(j => j.loc.x != null).map(j => ({ id: j.id, deck: j.loc.deck, x: j.loc.x, y: j.loc.y, prio: prioKey(j), zoneId: j.loc.zoneId, label: j.num.split('-')[1] }));
+  const filtered = () => Store.visibleJobs().filter(j => ((j.loc && j.loc.deck) || (j.cabins || []).length) && pcMatch(F, j));
+  const pinsOf = L => L.flatMap(j => {
+    const P = j.loc && j.loc.x != null ? [{ id: j.id, deck: j.loc.deck, x: j.loc.x, y: j.loc.y, prio: prioKey(j), zoneId: j.loc.zoneId, label: j.num.split('-')[1] }] : [];
+    (j.cabins || []).forEach(n => { const z = Zones.cabin(n); if (z && !(j.loc && j.loc.zoneId === z.id)) { const [x, y] = Zones.center(z); P.push({ id: j.id, deck: z.d, x: Math.round(x), y: Math.round(y), prio: prioKey(j), zoneId: z.id, label: j.num.split('-')[1] }); } });
+    return P;
+  });
   const pins = pinsOf(filtered());
   $('#view').innerHTML = `
     <details class="card plan-filters" ${App.planFOpen === false ? '' : 'open'}><summary><b>Show on the plan</b> <span class="muted small" id="pl-count"></span></summary>
@@ -394,7 +429,8 @@ Views.plan = (params) => {
   const zoneList = () => {
     const box = $('#zonebox'); if (!zone) { box.hidden = true; return; }
     const { z, x, y } = zone;
-    const inZone = Store.visibleJobs().filter(j => j.loc && j.loc.zoneId === z.id && j.loc.deck === z.d && pcMatch(F, j));
+    const zc = (/^cabin\s+(\d{3})\b/i.exec(z.n) || [])[1];
+    const inZone = Store.visibleJobs().filter(j => ((j.loc && j.loc.zoneId === z.id && j.loc.deck === z.d) || (zc && (j.cabins || []).includes(zc))) && pcMatch(F, j));
     box.hidden = false;
     box.innerHTML = `<div class="row"><div class="grow"><h3 style="margin:0" translate="no">${esc(z.n)}</h3><div class="muted small">${DECK_LABEL(z.d)} · MVZ ${z.m} · ${esc(Zones.typeLabel(z.t))} · ${esc(z.id)}</div></div><button class="btn primary" id="znew">＋ Job here</button></div>
       ${inZone.length ? `<div class="flist mt">${Store.sort(inZone).map(j => jobCard(j)).join('')}</div>` : '<p class="muted small">No job in this space.</p>'}`;
@@ -410,7 +446,7 @@ Views.plan = (params) => {
       if (z) $('#zonebox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   });
-  const count = L => { const n = L.filter(j => j.loc.x != null).length; $('#pl-count').textContent = I18n.tr(n + ' job(s) on the plan'); $('#pl-reset').hidden = JSON.stringify(F) === JSON.stringify(pcDefaults()); };
+  const count = L => { const n = new Set(pinsOf(L).map(p => p.id)).size; $('#pl-count').textContent = I18n.tr(n + ' job(s) on the plan'); $('#pl-reset').hidden = JSON.stringify(F) === JSON.stringify(pcDefaults()); };
   const redraw = () => { const L = filtered(); pv.setPins(pinsOf(L)); count(L); zoneList(); };
   pcBind(F, 'pl', redraw);
   $('#pl-reset').onclick = () => { App.planF = pcDefaults(); App.planDeck = pv.deck; Views.plan({ deck: pv.deck }); };

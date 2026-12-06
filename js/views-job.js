@@ -74,6 +74,11 @@ JobView.detail = (id, container) => {
   const active = Store.isActive(j);
   const photos = (j.photos || []).filter(p => !p.deleted);
   const c = j.completion;
+  const cabs = jobCabins(j);
+  const cruise = Store.cruiseOf(j.reportedAt);
+  const links = Store.links(j);
+  const sameCab = cabs.length ? Store.visibleJobs().filter(x => x.id !== j.id && !(j.links || []).includes(x.id) && Store.isActive(x) && jobCabins(x).some(n => cabs.includes(n))) : [];
+  const ext = jobExt(j);
   container.innerHTML = `
     ${inPane ? '' : '<p style="margin:0 0 .4rem"><a href="#/jobs" class="small">‹ Jobs</a></p>'}
     <div class="card job-card pr-${prioKey(j)}">
@@ -88,11 +93,13 @@ JobView.detail = (id, container) => {
       ${photos.length ? `<div class="mt">${galleryHTML(j.photos, false)}</div>` : ''}
       <h3>Description</h3><p class="prewrap" translate="no">${esc(j.description) || '<span class="muted">—</span>'}</p>
       ${j.instructions ? `<h3>Instructions</h3><p class="prewrap instructions" translate="no">${esc(j.instructions)}</p>` : ''}
-      <h3>Location</h3>${j.loc ? `<p><b translate="no">${esc(j.loc.zoneName || '')}</b> <span class="muted small">${DECK_LABEL(j.loc.deck)}${j.loc.mvz ? ' · MVZ ' + j.loc.mvz : ''}</span>${j.loc.precision ? `<br>${esc(j.loc.precision)}` : ''}</p>${j.loc.x != null ? '<img class="minimap" id="d-map" alt="">' : ''}` : '<p class="muted">Not located.</p>'}
+      <h3>Location</h3>${j.loc ? `<p><b translate="no">${esc(j.loc.zoneName || '')}</b> <span class="muted small">${DECK_LABEL(j.loc.deck)}${j.loc.mvz ? ' · MVZ ' + j.loc.mvz : ''}</span>${j.loc.precision ? `<br>${esc(j.loc.precision)}` : ''}</p>${j.loc.x != null ? '<img class="minimap" id="d-map" alt="">' : ''}` : cabs.length ? '' : '<p class="muted">Not located.</p>'}
+      ${cabs.length ? `<p class="cab-line"><span class="muted small">${cabs.length > 1 ? 'Cabins' : 'Cabin'}</span> ${cabs.map(n => `<a class="chip sm" href="#/jobs?q=${n}&sort=cabin&v=all" translate="no">🚪 ${esc(n)}</a>`).join(' ')}</p>` : ''}
       <dl class="kv mt">
         <dt>Reported by</dt><dd>${ut(j.reporter || Store.userName(j.createdBy))} — ${fmtDateTime(j.reportedAt)}</dd>
         <dt>Created by</dt><dd>${avatarHTML(Store.user(j.createdBy), 'xs')} ${esc(Store.userLabel(j.createdBy))}</dd>
         <dt>Due</dt><dd>${DUES[j.due] ? DUES[j.due].label + ' → ' : ''}${fmtDate(j.dueDate)}</dd>
+        ${cruise ? `<dt>Cruise</dt><dd translate="no">${esc(cruiseLabel(cruise))}</dd>` : ''}
         <dt>Technician(s)</dt><dd>${(j.assignees || []).length ? j.assignees.map(x => esc(Store.userLabel(x))).join('<br>') : `<span class="muted">${j.trade ? 'Any ' + esc(funcLabel(j.trade)) : '—'}</span>`}</dd>
       </dl>
     </div>
@@ -106,10 +113,16 @@ JobView.detail = (id, container) => {
       <button class="btn" data-a="comment">💬 Comment</button>
       <button class="btn" data-a="photo">📷 Photo</button>
       ${mgr ? '<button class="btn" data-a="assign">👤 Assign</button>' : ''}
+      ${active && (work || mgr) ? '<button class="btn" data-a="ext">🏗 Technical stop / contractor</button>' : ''}
+      <button class="btn" data-a="link">🔗 Link a job</button>
       ${Store.can('edit', j) ? `<a class="btn" href="#/edit/${j.id}">✎ Edit</a>` : ''}
       ${mgr ? '<button class="btn" data-a="send">🖨 Export / send</button>' : ''}
       ${mgr ? (j.deleted ? '<button class="btn" data-a="restore">↺ Restore</button>' : '<button class="btn danger" data-a="delete">🗑</button>') : ''}
     </div></div>
+    ${ext ? `<div class="card ext-card"><h2>${EXT[ext].ico} ${EXT[ext].long}</h2>${j.ext.note ? `<p class="prewrap" translate="no">${esc(j.ext.note)}</p>` : ''}<p class="small muted">${j.ext.date ? fmtDateTime(j.ext.date) : ''}${j.ext.by ? ' — ' + esc(Store.userName(j.ext.by)) : ''} · ${I18n.tr('Kept open, never counted as overdue.')}</p></div>` : ''}
+    ${links.length || sameCab.length ? `<div class="card links-card"><h2>🔗 Linked jobs${links.length ? ' (' + links.length + ')' : ''}</h2>
+      ${links.length ? `<ul class="linklist">${links.map(x => `<li>${prioBadge(x)}<a class="grow" href="#/job/${x.id}"><b>${esc(x.num)}</b> ${ut(x.title)}<br><span class="small muted">${statusBadge(x.status)} ${esc(inChargeText(x))}${jobCabins(x).length ? ' · 🚪 ' + esc(jobCabins(x).join(' ')) : ''}</span></a><button class="btn sm ghost" data-unlink="${x.id}" aria-label="Unlink">✕</button></li>`).join('')}</ul>` : ''}
+      ${sameCab.length ? `<p class="small muted" style="margin-bottom:.2rem">${I18n.tr('Other open jobs in the same cabin:')}</p><ul class="linklist">${sameCab.slice(0, 6).map(x => `<li>${prioBadge(x)}<a class="grow" href="#/job/${x.id}"><b>${esc(x.num)}</b> ${ut(x.title)}<br><span class="small muted">🚪 ${esc(jobCabins(x).join(' '))} · ${esc(inChargeText(x))}</span></a><button class="btn sm" data-lk="${x.id}">🔗 Link</button></li>`).join('')}</ul>` : ''}</div>` : ''}
     ${j.status === 'on_hold' && j.hold ? `<div class="card hold-card"><h2>⏸ On hold</h2><dl class="kv"><dt>Reason</dt><dd>${esc(j.hold.reason)}</dd>${j.hold.details ? `<dt>Details</dt><dd class="prewrap" translate="no">${esc(j.hold.details)}</dd>` : ''}${j.hold.part ? `<dt>Spare part</dt><dd>${esc([j.hold.part.designation, j.hold.part.supplier, j.hold.part.order && 'order ' + j.hold.part.order].filter(Boolean).join(' — '))}</dd>` : ''}${j.hold.eta ? `<dt>Expected</dt><dd>${fmtDate(j.hold.eta)}${Store.isHoldLate(j) ? ' <span class="badge late">late</span>' : ''}</dd>` : ''}<dt>Since</dt><dd>${fmtDateTime(j.hold.since)} — ${esc(Store.userName(j.hold.by))}</dd></dl></div>` : ''}
     ${c ? `<div class="card done-card"><h2>✔ Completed</h2><dl class="kv"><dt>On</dt><dd>${fmtDateTime(c.date)}</dd><dt>By</dt><dd>${esc(Store.userLabel(c.by))}</dd>${c.parts ? `<dt>Parts used</dt><dd>${esc(c.parts)}</dd>` : ''}${j.verified ? `<dt>Checked</dt><dd>${fmtDateTime(j.verified.date)} — ${esc(Store.userName(j.verified.by))}${j.verified.note ? '<br>' + esc(j.verified.note) : ''}</dd>` : ''}</dl><h3>Work done</h3><p class="prewrap" translate="no">${esc(c.work || '—')}</p>${c.photo ? `<img data-blob="${c.photo}" class="after-ph" alt="After">` : ''}</div>` : ''}
     ${Store.isPax(j) && j.status === 'completed' && !j.deleted ? (j.paxInformed
@@ -145,12 +158,52 @@ JobView.detail = (id, container) => {
     send: () => Exporter.dialog(() => Reports.jobDoc(j), { title: 'Export / send ' + j.num, to: (j.assignees || []).slice(), subject: `[${j.num}] ${prioText(j)} — ${j.title}` }),
     delete: async () => { if (await confirmBox('Delete this job? A manager can restore it (Jobs › Deleted).', 'Delete', true)) { Store.softDelete(id, true); App.selected = null; App.go('#/jobs'); } },
     restore: () => { Store.softDelete(id, false); rerender(); },
-    inform: () => informGuest(id, rerender)
+    inform: () => informGuest(id, rerender),
+    ext: () => JobView.extDialog(id, rerender),
+    link: () => JobView.linkDialog(id, rerender)
   };
   $$('[data-a]', C).forEach(b => b.onclick = () => act[b.dataset.a]());
+  $$('[data-lk]', C).forEach(b => b.onclick = () => { Store.link(id, b.dataset.lk, true); toast('Jobs linked', 'ok'); rerender(); });
+  $$('[data-unlink]', C).forEach(b => b.onclick = async () => { if (await confirmBox('Unlink these two jobs?', 'Unlink')) { Store.link(id, b.dataset.unlink, false); rerender(); } });
 };
 
 /* ---------- Dialogs ---------- */
+/* work that cannot be done by the crew at sea */
+JobView.extDialog = (id, done) => {
+  const j = Store.job(id);
+  let kind = jobExt(j);
+  const body = el(`<div><p class="small muted">The job stays open, is listed apart (Jobs › Technical stop / contractor, reports) and is never counted as overdue.</p>
+    <div class="chips" id="ex-k"><button type="button" class="chip" data-k="">✔ Done on board</button>${Object.entries(EXT).map(([k, e]) => `<button type="button" class="chip" data-k="${k}">${e.ico} ${e.long}</button>`).join('')}</div>
+    <label class="f">Details</label><textarea id="ex-n" rows="3" placeholder="Company, port, planned date, quotation, what must be prepared…">${esc(j.ext ? j.ext.note : '')}</textarea></div>`);
+  const draw = () => $$('#ex-k .chip', body).forEach(c => c.classList.toggle('on', c.dataset.k === kind));
+  $$('#ex-k .chip', body).forEach(c => c.onclick = () => { kind = c.dataset.k; draw(); });
+  draw(); attachMic($('#ex-n', body));
+  openModal({ title: '🏗 ' + j.num, body, actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'primary', onClick: () => {
+    const note = $('#ex-n', body).value.trim();
+    if (kind === jobExt(j) && note === ((j.ext && j.ext.note) || '')) return;
+    Store.setExt(id, kind ? { kind, note } : null);
+    done && done();
+  } }] });
+};
+/* link another job (same cabin first, then search) */
+JobView.linkDialog = (id, done) => {
+  const j = Store.job(id);
+  const cabs = jobCabins(j);
+  const linked = new Set(j.links || []);
+  const pool = Store.visibleJobs().filter(x => x.id !== id && !linked.has(x.id));
+  const body = el(`<div><input type="search" id="lk-q" placeholder="Search: number, title, cabin…"><ul class="linklist mt" id="lk-l"></ul></div>`);
+  const draw = () => {
+    const q = norm($('#lk-q', body).value).trim();
+    let L = q ? pool.filter(x => (/^\d{3}$/.test(q) && jobCabins(x).includes(q)) || norm([x.num, x.title, lieuText(x.loc), jobCabins(x).join(' ')].join(' ')).includes(q))
+      : pool.filter(x => cabs.length && jobCabins(x).some(n => cabs.includes(n))).concat(Store.sort(pool.filter(x => Store.isActive(x) && x.trade === j.trade)).slice(0, 8));
+    L = [...new Set(L)].slice(0, 30);
+    $('#lk-l', body).innerHTML = L.length ? L.map(x => `<li>${prioBadge(x)}<span class="grow"><b>${esc(x.num)}</b> ${ut(x.title)}<br><span class="small muted">${STATUSES[x.status].label} · ${esc(inChargeText(x))}${jobCabins(x).length ? ' · 🚪 ' + esc(jobCabins(x).join(' ')) : x.loc ? ' · ' + esc(x.loc.zoneName || '') : ''}</span></span><button class="btn sm primary" data-l="${x.id}">🔗 Link</button></li>`).join('') : `<li class="muted small">${q ? 'No job found.' : 'Type a job number, a word or a cabin number.'}</li>`;
+    $$('[data-l]', body).forEach(b => b.onclick = () => { Store.link(id, b.dataset.l, true); m.close(); toast('Jobs linked', 'ok'); done && done(); });
+  };
+  const m = openModal({ title: '🔗 ' + I18n.tr('Link a job to') + ' ' + j.num, body, actions: [{ label: 'Close' }] });
+  $('#lk-q', body).oninput = debounce(draw, 150);
+  draw();
+};
 async function informGuest(id, done) {
   const n = await promptBox('Guest informed — note (optional)', '', { multiline: true, placeholder: 'e.g. phoned the cabin, guest satisfied' });
   if (n == null) return;
@@ -272,7 +325,13 @@ JobView.edit = (id) => {
       <div class="with-mic"><textarea id="fe-ins" placeholder="For the technician: access, safety, key, contact, parts…">${esc(D.instructions || '')}</textarea></div>
       <label class="f">Location</label>
       <div id="fe-loc"></div>
+      <label class="f" for="fe-cabs">Other cabins concerned <span class="muted small">(optional — same problem in several cabins)</span></label>
+      <input type="text" id="fe-cabs" value="${esc((D.cabins || []).join(' '))}" placeholder="e.g. 445 443 441" inputmode="numeric" translate="no">
+      <div id="fe-cabs-v" class="small muted"></div>
       <div id="fe-dup" class="dup-warn" hidden></div>
+      ${prof !== 'service' ? `<label class="f">Done on board?</label>
+      <div class="chips" id="fe-ext"><button type="button" class="chip ${!jobExt(D) ? 'on' : ''}" data-v="">✔ On board</button>${Object.entries(EXT).map(([k, e]) => `<button type="button" class="chip ${jobExt(D) === k ? 'on' : ''}" data-v="${k}">${e.ico} ${e.label}</button>`).join('')}</div>
+      <input type="text" id="fe-extn" value="${esc(D.ext ? D.ext.note || '' : '')}" placeholder="Company, port, planned date…" style="margin-top:.4rem" ${jobExt(D) ? '' : 'hidden'}>` : ''}
       <div class="grid grid-2">
         <div><label class="f" for="fe-rpb">Reported by</label><input type="text" id="fe-rpb" list="fe-rpbl" value="${esc(D.reporter || '')}" placeholder="Who saw the problem? (empty = you)"><datalist id="fe-rpbl">${Store.users().map(u => `<option value="${esc(uName(u))}">${esc(uSub(u))}</option>`).join('')}${REPORTERS.map(r => `<option value="${I18n.tr(r)}">`).join('')}</datalist>
           <div class="chips" id="fe-rpq" style="margin-top:.4rem"><button type="button" class="chip" data-r="${esc(uName(Auth.user))}">🙋 Me</button>${REPORTERS.map(r => `<button type="button" class="chip" data-r="${I18n.tr(r)}">${r}</button>`).join('')}</div>
@@ -337,7 +396,7 @@ JobView.edit = (id) => {
   let dups = [];
   const dupCheck = () => {
     const box = $('#fe-dup'); if (!box) return;
-    dups = similarJobs({ id: isNew ? null : id, title: $('#fe-title').value, trade: D.trade, loc: D.loc, pax: { cabin: ($('#fe-pxc') || {}).value || '' } });
+    dups = similarJobs({ id: isNew ? null : id, title: $('#fe-title').value, trade: D.trade, loc: D.loc, pax: { cabin: ($('#fe-pxc') || {}).value || '' }, cabins: parseCabins(($('#fe-cabs') || {}).value || '') });
     box.hidden = !dups.length;
     box.innerHTML = dups.length ? `<b>⚠ Possibly already reported</b><ul>${dups.map(({ j, why }) => `<li><button type="button" class="linkbtn" data-dj="${j.id}">${esc(j.num)} — <span translate="no">${ut(j.title)}</span></button> <span class="small muted">${STATUSES[j.status].label} · ${esc(inChargeText(j))} · ${why.map(w => I18n.tr(w)).join(', ')}</span></li>`).join('')}</ul><span class="small muted">Check before creating a new job: you can add a comment or a photo to the existing one.</span>` : '';
     $$('[data-dj]', box).forEach(b => b.onclick = () => dupPreview(b.dataset.dj));
@@ -369,6 +428,15 @@ JobView.edit = (id) => {
     if (L && L.x != null) { const s = await planSnapshot(L, { w: 900, h: 300 }); const im = $('#fe-loc-img'); if (im && s) im.src = s; }
   };
   drawPhotos(); drawLoc(); drawTech();
+  const cabsVal = () => parseCabins($('#fe-cabs').value).filter(n => n !== cabinOfLoc(D.loc));
+  const drawCabs = () => {
+    const L = cabsVal();
+    $('#fe-cabs-v').innerHTML = L.map(n => Pack.available() ? (Zones.cabin(n) ? `<span class="chip sm on">🚪 ${n} · ${DECK_LABEL(Zones.cabin(n).d)}</span>` : `<span class="chip sm late">${n} ?</span>`) : `<span class="chip sm">🚪 ${n}</span>`).join(' ');
+  };
+  $('#fe-cabs').addEventListener('input', () => { drawCabs(); dupLater(); });
+  drawCabs();
+  let extK = jobExt(D);
+  $$('#fe-ext .chip').forEach(c => c.onclick = () => { extK = c.dataset.v; $$('#fe-ext .chip').forEach(x => x.classList.toggle('on', x === c)); $('#fe-extn').hidden = !extK; });
   ['#fe-title', '#fe-pxc'].forEach(s => $(s).addEventListener('input', () => dupLater()));
   $('#fe-cancel').onclick = async () => {
     if (await confirmBox('Discard this form?', 'Discard', true)) { App.dirtyForm = false; history.length > 1 ? history.back() : App.go('#/home'); }
@@ -388,7 +456,13 @@ JobView.edit = (id) => {
     if (!D.cat) { toast('Choose a category: HZD, PAX or Crew.', 'err'); $('#fe-cat').scrollIntoView({ block: 'center' }); return; }
     D.reporter = $('#fe-rpb').value.trim() || (isNew ? uName(Auth.user) : D.reporter || Store.userName(D.createdBy));
     D.pax = paxVal();
-    const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, instructions: D.instructions, loc: D.loc, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
+    const cabins = cabsVal();
+    if (Pack.available() && cabins.some(n => !Zones.cabin(n)) && !(await confirmBox(I18n.tr('Cabin not found on the plan:') + ' ' + cabins.filter(n => !Zones.cabin(n)).join(', ') + '. ' + I18n.tr('Save anyway?'), 'Save'))) { $('#fe-cabs').focus(); return; }
+    const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, instructions: D.instructions, loc: D.loc, cabins, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
+    if ($('#fe-ext')) {
+      const note = $('#fe-extn').value.trim();
+      if (extK !== jobExt(D) || (extK && note !== ((D.ext && D.ext.note) || ''))) fields.ext = extK ? { kind: extK, note, date: nowISO(), by: Auth.user.id } : null;
+    }
     let j;
     if (isNew) { j = Store.createJob(fields); toast('Job ' + j.num + ' created', 'ok'); }
     else { j = Store.updateJob(id, fields); toast('Job saved', 'ok'); }
@@ -399,11 +473,12 @@ JobView.edit = (id) => {
 };
 
 /* Open jobs that look like the one being written (never the job itself) */
-function similarJobs({ id, title, trade, loc, pax }) {
+function similarJobs({ id, title, trade, loc, pax, cabins = [] }) {
   const words = s => new Set(norm(s).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !['cabin', 'cabine', 'deck', 'pont', 'with', 'avec', 'dans', 'from', 'pour', 'tres', 'very'].includes(w)));
   const tw = words(title);
   const place = loc && (loc.zoneId ? loc.deck + '|' + loc.zoneId : norm(loc.zoneName || '').trim());
   const cabin = norm(pax && pax.cabin).replace(/\D/g, '');
+  const cabs = new Set([...cabins, cabinOfLoc(loc), cabin].filter(Boolean));
   const out = [];
   Store.jobs().forEach(j => {
     if (j.id === id || !Store.isActive(j)) return;
@@ -411,7 +486,7 @@ function similarJobs({ id, title, trade, loc, pax }) {
     const jp = j.loc && (j.loc.zoneId ? j.loc.deck + '|' + j.loc.zoneId : norm(j.loc.zoneName || '').trim());
     if (place && jp && place === jp) why.push('same space');
     const jc = norm(j.pax && j.pax.cabin).replace(/\D/g, '');
-    if (cabin && jc && cabin === jc) why.push('same cabin');
+    if ((cabin && jc && cabin === jc) || (!why.includes('same space') && jobCabins(j).some(n => cabs.has(n)))) why.push('same cabin');
     if (tw.size) {
       const jw = words(j.title); let common = 0; tw.forEach(w => { if (jw.has(w)) common++; });
       if (common && (common >= 2 || common / Math.min(tw.size, jw.size || 1) >= 0.6) && (!trade || !j.trade || trade === j.trade)) why.push('similar title');

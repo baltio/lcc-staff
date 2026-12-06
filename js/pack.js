@@ -33,7 +33,7 @@ const Pack = {
       this.urls[d] = URL.createObjectURL(dataURLToBlob(m.img));
     });
     window.LCC_ZONES = p.zones;
-    Zones.byDeck = null;
+    Zones.byDeck = null; Zones._cab = null;
     Zones.init();
   },
   available() { return !!this.data; },
@@ -53,7 +53,7 @@ const Pack = {
   },
   async remove() {
     await DB.del('pack');
-    this.data = null; window.LCC_DECKS = {}; window.LCC_ZONES = []; Zones.byDeck = null;
+    this.data = null; window.LCC_DECKS = {}; window.LCC_ZONES = []; Zones.byDeck = null; Zones._cab = null;
   },
   /* Fenêtre d'import, utilisée partout où le plan manque */
   askImport(after) {

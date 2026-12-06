@@ -156,7 +156,22 @@ Views.reports = () => {
     </div>
     <div class="card"><h2>Maintenance report</h2>
       <div class="row"><label class="small">From</label><input type="date" id="wk-from" value="${addDays(todayISO(), -7)}" style="width:auto"><button class="btn primary" id="wk-go">🖨 Report</button></div>
+      <div class="btn-row mt">${Store.currentCruise() ? `<button class="btn" id="cr-rep">🖨 Cruise report ${esc(Store.currentCruise().code)}</button><button class="btn" id="cr-xl">⬇ Maintenance Report (Excel) ${esc(Store.currentCruise().code)}</button>` : `<a class="btn" href="#/cruises">${ico('ship')} Cruises</a>`}</div>
+      <p class="small muted">Excel: same layout as the former Maintenance Report (one tab per trade), with the status, the completion date and the number of days.</p>
+    </div>
+    <div class="card"><h2>🏗 Technical stop / outside contractor</h2>
+      <p class="small muted">Jobs that cannot be done by the crew at sea: list to prepare the technical stop or to send to the office.</p>
+      <div class="btn-row">${Object.entries(EXT).map(([k, e]) => `<button class="btn" data-ext="${k}">${e.ico} ${e.label} (${act.filter(j => jobExt(j) === k).length})</button>`).join('')}<button class="btn" data-ext="">Both (${act.filter(j => jobExt(j)).length})</button></div>
     </div>`;
+  const cr = Store.currentCruise();
+  if (cr) { $('#cr-rep').onclick = () => Exporter.dialog(async () => Reports.cruiseDoc(cr), { title: 'Cruise report', subject: 'Maintenance report — ' + cruiseLabel(cr) }); $('#cr-xl').onclick = () => Cruises.excel(cr); }
+  $$('[data-ext]').forEach(b => b.onclick = () => {
+    const k = b.dataset.ext;
+    const L = Store.sort(act.filter(j => k ? jobExt(j) === k : jobExt(j)));
+    if (!L.length) { toast('No job.', 'err'); return; }
+    const title = k ? EXT[k].long : 'Technical stop / outside contractor';
+    Exporter.dialog(async () => ({ title, subtitle: 'Job list', filename: title + ' ' + todayISO(), blocks: [{ t: 'title', text: title, sub: fmtDate(todayISO()) + ' · ' + L.length + ' job(s)' }, { t: 'table', raw: [2, 4], head: ['No.', 'Priority', 'Job / location', 'In charge', 'Needs', 'Reported'], rows: L.map(j => [j.num, prioText(j), j.title + (j.loc ? '\n📍 ' + lieuText(j.loc) : '') + ((j.cabins || []).length ? '\n🚪 ' + jobCabins(j).join(' ') : ''), inChargeText(j), EXT[jobExt(j)].label + (j.ext.note ? '\n' + j.ext.note : ''), fmtDate(j.reportedAt)]) }] }), { subject: title + ' — Le Commandant Charcot' });
+  });
   const opts = () => ({ withPhotos: $('#wl-ph').checked, includeHold: $('#wl-h').checked });
   $$('[data-wu]').forEach(b => b.onclick = () => { const u = Store.user(b.dataset.wu); Exporter.dialog(() => Reports.workListDoc(Object.assign({ uid: u.id }, opts())), { title: 'Work list — ' + uName(u), to: [u.id], subject: 'Work list — ' + uName(u) + ' — ' + fmtDate(todayISO()) }); });
   $$('[data-wt]').forEach(b => b.onclick = () => { const t = b.dataset.wt; Exporter.dialog(() => Reports.workListDoc(Object.assign({ trade: t }, opts())), { title: 'Work list — ' + funcLabel(t), to: Store.techniciansOf(t).map(u => u.id), subject: 'Work list — ' + funcLabel(t) + ' — ' + fmtDate(todayISO()) }); });
@@ -205,6 +220,7 @@ Views.settings = () => {
         </ul>
         ${Auth.canAdmin() && !Relay.demo() ? '<button class="btn" id="st-inv">＋ New invitation link</button>' : Relay.demo() ? '' : '<p class="small muted">Ask the Staff Captain, the Chief Engineer or the Admin for an invitation link.</p>'}
       </div>
+      ${Auth.isManager() ? '<div class="card" id="st-mail"></div>' : ''}
       <div class="card"><h2>User guide</h2><p class="small muted">One page to explain LCC Maintenance to the crew: print it or send it.</p>
         <a class="btn" href="guide-lcc-maintenance.pdf" target="_blank" rel="noopener">📄 User guide (PDF)</a></div>
       ${Auth.isManager() ? `<div class="card"><h2>Former LCC Staff data</h2><p class="small muted">Imports the fiches of LCC Staff (version 1) found on this device as jobs.</p><button class="btn" id="st-v1">⇪ Import LCC Staff fiches</button></div>` : ''}
@@ -233,6 +249,60 @@ Views.settings = () => {
   $('#st-ucp').onclick = async () => { try { await navigator.clipboard.writeText(appURL()); } catch (e) { $('#st-url').select(); document.execCommand('copy'); } toast('Link copied', 'ok'); };
   const sh = $('#st-ush'); if (sh) sh.onclick = () => navigator.share({ title: APP_NAME, text: APP_NAME + ' — Le Commandant Charcot', url: appURL() }).catch(() => {});
   const inv = $('#st-inv'); if (inv) inv.onclick = () => Views.newInvite();
+  if ($('#st-mail')) MailReport.card($('#st-mail'));
+};
+
+/* ---------- Morning report by e-mail: sent every day by the relay (relay 2.4.0) ---------- */
+const MailReport = {
+  defaults: { enabled: false, hour: 7, managers: true, technicians: true, extra: '' },
+  card(box) {
+    const c = Store.cfg('mail', this.defaults);
+    const users = Store.users();
+    const mgrs = users.filter(u => profileOf(u) === 'manager' && u.email);
+    const techs = users.filter(u => profileOf(u) === 'technician' && u.email);
+    const noMail = users.filter(u => profileOf(u) !== 'service' && !u.email);
+    const can = Auth.canAdmin();
+    box.innerHTML = `<h2>✉ Morning report by e-mail</h2>
+      <p class="small muted">Every morning the relay sends: to the managers, the dashboard (new jobs of the last 24 h, urgent and overdue jobs, spare parts waited for, technical stop); to each technician, their work list of the day. No device needs to be switched on.</p>
+      <label class="row"><input type="checkbox" id="ml-on" ${c.enabled ? 'checked' : ''} ${can ? '' : 'disabled'}> <b>Send the morning report</b></label>
+      <div class="grid grid-2"><div><label class="f">Time (ship time)</label><select id="ml-h" ${can ? '' : 'disabled'}>${[5, 6, 7, 8, 9, 10].map(h => `<option value="${h}" ${+c.hour === h ? 'selected' : ''}>${pad2(h)}:00</option>`).join('')}</select></div>
+        <div><label class="f">Time zone</label><input type="text" id="ml-tz" value="${esc(c.tz || Intl.DateTimeFormat().resolvedOptions().timeZone || '')}" ${can ? '' : 'disabled'} translate="no"><span class="small muted">This device: ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || '?')} — change it when the ship changes time.</span></div></div>
+      <label class="row"><input type="checkbox" id="ml-m" ${c.managers ? 'checked' : ''} ${can ? '' : 'disabled'}> Managers (${mgrs.length}): dashboard</label>
+      <label class="row"><input type="checkbox" id="ml-t" ${c.technicians ? 'checked' : ''} ${can ? '' : 'disabled'}> Technicians (${techs.length}): their work list</label>
+      <label class="f">Other addresses (office, superintendent…)</label><input type="text" id="ml-x" value="${esc(c.extra || '')}" placeholder="name@ponant.com, …" ${can ? '' : 'disabled'} translate="no">
+      <p class="small muted">${mgrs.concat(techs).length ? I18n.tr('Recipients:') + ' ' + mgrs.concat(techs).map(u => esc(uName(u))).join(', ') + '. ' : ''}${noMail.length ? I18n.tr('No e-mail address:') + ' ' + noMail.map(u => esc(uName(u))).join(', ') + ' — <a href="#/crew">Crew & PINs</a>.' : ''}</p>
+      <div class="btn-row">${can ? '<button class="btn primary" id="ml-save">💾 Save</button>' : ''}<button class="btn" id="ml-test">✉ Send me a test now</button></div>
+      <p class="small muted" id="ml-st"></p>
+      ${can ? '' : '<p class="small muted">Only the Staff Captain, the Chief Engineer or the Admin can change these settings.</p>'}`;
+    const st = $('#ml-st', box);
+    if (!Relay.demo() && Relay.configured() && navigator.onLine) Relay.call('mailStatus', {}, { timeout: 20000 }).then(r => {
+      st.innerHTML = r.trigger ? '✔ ' + I18n.tr('Automatic sending installed on the relay.') + (r.last ? ' ' + I18n.tr('Last report:') + ' ' + esc(r.last) : '') : '⚠ ' + I18n.tr('Automatic sending not installed yet: in the relay editor, run « installerRapportMatin » once.');
+    }).catch(e => { st.textContent = /Unknown action/.test(e.message) ? '⚠ ' + I18n.tr('The relay must be updated (version 2.4.0) to send e-mails.') : ''; });
+    const sv = $('#ml-save', box);
+    if (sv) sv.onclick = () => {
+      const extra = $('#ml-x', box).value.split(/[\s,;]+/).filter(Boolean);
+      const bad = extra.filter(a => !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(a));
+      if (bad.length) { toast(I18n.tr('Invalid address:') + ' ' + bad.join(', '), 'err'); return; }
+      const tz = $('#ml-tz', box).value.trim();
+      try { if (tz) new Intl.DateTimeFormat('en', { timeZone: tz }); } catch (e) { toast(I18n.tr('Unknown time zone:') + ' ' + tz, 'err'); return; }
+      Store.setCfg('mail', { enabled: $('#ml-on', box).checked, hour: +$('#ml-h', box).value, tz, managers: $('#ml-m', box).checked, technicians: $('#ml-t', box).checked, extra: extra.join(', ') });
+      toast('Saved — sent to the relay at the next sync', 'ok');
+      Sync.schedule(500);
+    };
+    $('#ml-test', box).onclick = async () => {
+      if (Relay.demo()) { toast('Demo: no relay, no e-mail.', 'err'); return; }
+      if (!Auth.user.email) { toast('Add your e-mail address to your profile first (Crew & PINs).', 'err', 6000); return; }
+      const auth = await Auth.adminAuth(); if (!auth) return;
+      try {
+        if (Store.dirty) await Sync.run(false);
+        const r = await Relay.call('mailTest', { auth }, { timeout: 90000 });
+        toast(I18n.tr('Test report sent to') + ' ' + r.to, 'ok', 6000);
+      } catch (e) {
+        if (e.code === 'auth') Auth.pin = null;
+        toast(/Unknown action/.test(e.message) ? I18n.tr('The relay must be updated (version 2.4.0) to send e-mails.') : e.message, 'err', 8000);
+      }
+    };
+  }
 };
 
 /* ---------- LCC Staff v1 → jobs ---------- */
