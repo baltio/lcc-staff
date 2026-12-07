@@ -304,7 +304,7 @@ const FR = {
   '☑ Checklist': '☑ Checklist',
   'Add a task to the checklist': 'Ajouter une tâche à la checklist',
   'e.g. sand, primer, 2 coats of paint': 'ex. poncer, primaire, 2 couches de peinture',
-  'Other places': 'Autres lieux',
+  'Other places': 'Autres lieux', 'other place(s)': 'autre(s) lieu(x)',
   'Tick them all as done': 'Les cocher toutes comme faites',
   'Task / place': 'Tâche / lieu',
   // 2.10.0

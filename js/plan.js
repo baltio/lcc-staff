@@ -305,30 +305,76 @@ class PlanView {
   destroy() { this._ro && this._ro.disconnect(); }
 }
 
-/* Image (dataURL) d'un extrait du plan centré sur l'emplacement : pour fiches, PDF et Word */
-async function planSnapshot(lieu, { w = 900, h = 380, scale = 1.1 } = {}) {
-  if (!lieu || !lieu.deck || lieu.x == null) return null;
+/* Image (dataURL) d'un extrait du plan centré sur l'emplacement : pour fiches, PDF et Word.
+   marks : autres lieux du job sur ce pont (cabines, locaux) — surlignés en bleu, l'image est cadrée pour tous les montrer */
+async function planSnapshot(lieu, { w = 900, h = 380, scale = 1.1, marks = [] } = {}) {
+  const pt = lieu && lieu.x != null;
+  if (!lieu || !lieu.deck || (!pt && !marks.length)) return null;
   try {
     if (!Pack.img(lieu.deck)) return null;
     const img = await loadImage(Pack.img(lieu.deck));
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
-    const ox = w / 2 - lieu.x * scale, oy = h / 2 - lieu.y * scale;
-    g.drawImage(img, ox, oy, img.naturalWidth * scale, img.naturalHeight * scale);
     const z = lieu.zoneKey ? Zones.find(lieu.zoneKey) : null;
-    if (z) {
-      g.beginPath(); z.p.forEach((p, i) => { const X = ox + p[0] * scale, Y = oy + p[1] * scale; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath();
-      g.fillStyle = 'rgba(255,193,7,.28)'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#e0a000'; g.stroke();
+    let cx = pt ? lieu.x : 0, cy = pt ? lieu.y : 0;
+    if (marks.length) {
+      const P = marks.flatMap(m => m.z.p).concat(z ? z.p : []).concat(pt ? [[lieu.x, lieu.y]] : []);
+      const x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), y0 = Math.min(...P.map(p => p[1])), y1 = Math.max(...P.map(p => p[1]));
+      scale = Math.min(scale, (w - 80) / Math.max(1, x1 - x0), (h - 100) / Math.max(1, y1 - y0));
+      cx = (x0 + x1) / 2; cy = (y0 + y1) / 2;
     }
-    const X = ox + lieu.x * scale, Y = oy + lieu.y * scale;
-    g.beginPath(); g.arc(X, Y, 22, 0, Math.PI * 2); g.fillStyle = 'rgba(198,40,40,.2)'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#c62828'; g.stroke();
-    g.beginPath(); g.arc(X, Y, 7, 0, Math.PI * 2); g.fillStyle = '#c62828'; g.fill();
+    const ox = w / 2 - cx * scale, oy = (h - 30) / 2 - cy * scale + (marks.length ? 0 : 15);
+    g.drawImage(img, ox, oy, img.naturalWidth * scale, img.naturalHeight * scale);
+    const poly = (zz, fill, stroke) => {
+      g.beginPath(); zz.p.forEach((p, i) => { const X = ox + p[0] * scale, Y = oy + p[1] * scale; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath();
+      g.fillStyle = fill; g.fill(); g.lineWidth = 3; g.strokeStyle = stroke; g.stroke();
+    };
+    marks.forEach(m => poly(m.z, 'rgba(29,95,160,.30)', '#1d5fa0'));
+    if (z) poly(z, 'rgba(255,193,7,.28)', '#e0a000');
+    g.font = '700 14px Barlow, Arial'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.lineJoin = 'round';
+    marks.forEach(m => {
+      const [mx, my] = Zones.center(m.z), X = ox + mx * scale, Y = oy + my * scale;
+      g.beginPath(); g.arc(X, Y, 5, 0, Math.PI * 2); g.fillStyle = '#1d5fa0'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+      if (m.label) { g.lineWidth = 4; g.strokeStyle = '#fff'; g.strokeText(m.label, X, Y - 7); g.fillStyle = '#0b2545'; g.fillText(m.label, X, Y - 7); }
+    });
+    g.textAlign = 'start';
+    if (pt) {
+      const X = ox + lieu.x * scale, Y = oy + lieu.y * scale, R = marks.length ? 14 : 22;
+      g.beginPath(); g.arc(X, Y, R, 0, Math.PI * 2); g.fillStyle = 'rgba(198,40,40,.2)'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#c62828'; g.stroke();
+      g.beginPath(); g.arc(X, Y, 6, 0, Math.PI * 2); g.fillStyle = '#c62828'; g.fill();
+    }
     g.fillStyle = 'rgba(11,37,69,.85)'; g.fillRect(0, h - 30, w, 30);
     g.fillStyle = '#fff'; g.font = '600 16px Barlow, Arial'; g.textBaseline = 'middle';
-    g.fillText(I18n.tr((lieu.zoneName || '') + ' — ' + DECK_LABEL(lieu.deck)) + (lieu.mvz ? ' — MVZ ' + lieu.mvz : ''), 10, h - 15);
+    const cap = pt ? I18n.tr((lieu.zoneName || '') + ' — ' + DECK_LABEL(lieu.deck)) + (lieu.mvz ? ' — MVZ ' + lieu.mvz : '') + (marks.length ? ' + ' + marks.length + ' ' + I18n.tr('other place(s)') : '')
+      : I18n.tr(DECK_LABEL(lieu.deck)) + ' — ' + marks.length + ' ' + I18n.tr('place(s)');
+    g.fillText(cap, 10, h - 15);
     return c.toDataURL('image/jpeg', 0.85);
   } catch (e) { console.warn(e); return null; }
+}
+
+/* every place of a job found on the plan: the location's space, the other cabins, the other spaces */
+function jobPlanMarks(j) {
+  const out = [], seen = new Set();
+  if (!Pack.available()) return out;
+  const add = (z, main, label) => { if (z && !seen.has(z.key)) { seen.add(z.key); out.push({ z, deck: z.d, main, label }); } };
+  if (j.loc && j.loc.zoneKey) add(Zones.find(j.loc.zoneKey), true, '');
+  jobCabins(j).forEach(n => add(Zones.cabin(n), false, String(n)));
+  (j.spaces || []).forEach(s => add(Zones.all().find(z => z.id === s.zoneId && (!s.deck || z.d === s.deck)), false, (s.name || '').length <= 22 ? s.name || '' : ''));
+  return out;
+}
+
+/* one plan extract per deck concerned by the job (location's deck first), all its places marked */
+async function planSnapshots(j, opts = {}) {
+  const marks = jobPlanMarks(j);
+  const L = j.loc && j.loc.deck && j.loc.x != null ? j.loc : null;
+  const decks = [...new Set([L && L.deck].concat(marks.map(m => m.deck)).filter(Boolean))];
+  const out = [];
+  for (const d of decks) {
+    const src = await planSnapshot(L && L.deck === d ? L : { deck: d }, Object.assign({}, opts, { marks: marks.filter(m => m.deck === d && !m.main) }));
+    if (src) out.push({ deck: d, src });
+  }
+  return out;
 }
 
 function lieuText(l) {

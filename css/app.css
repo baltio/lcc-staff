@@ -224,6 +224,7 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.chip:focus-visible{o
 .gallery .add{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.8rem;color:var(--muted);border-style:dashed;gap:.2rem}
 .gallery .add b{font-size:1.6rem;color:var(--accent)}
 .minimap{width:100%;border-radius:10px;border:1px solid var(--line);display:block;cursor:pointer;background:#fff}
+.minimaps:not(:empty){margin-top:.5rem;display:grid;gap:.4rem}
 .journal{list-style:none;margin:0;padding:0}
 .journal li{display:grid;grid-template-columns:18px 1fr;gap:.5rem;padding:.5rem 0;border-bottom:1px dashed var(--line)}
 .journal li:last-child{border-bottom:0}

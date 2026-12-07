@@ -93,9 +93,10 @@ JobView.detail = (id, container) => {
       ${photos.length ? `<div class="mt">${galleryHTML(j.photos, false)}</div>` : ''}
       <h3>Description</h3><p class="prewrap" translate="no">${esc(j.description) || '<span class="muted">—</span>'}</p>
       ${j.instructions ? `<h3>Instructions</h3><p class="prewrap instructions" translate="no">${esc(j.instructions)}</p>` : ''}
-      <h3>Location</h3>${j.loc ? `<p><b translate="no">${esc(j.loc.zoneName || '')}</b> <span class="muted small">${DECK_LABEL(j.loc.deck)}${j.loc.mvz ? ' · MVZ ' + j.loc.mvz : ''}</span>${j.loc.precision ? `<br>${esc(j.loc.precision)}` : ''}</p>${j.loc.x != null ? '<img class="minimap" id="d-map" alt="">' : ''}` : cabs.length ? '' : '<p class="muted">Not located.</p>'}
+      <h3>Location</h3>${j.loc ? `<p><b translate="no">${esc(j.loc.zoneName || '')}</b> <span class="muted small">${DECK_LABEL(j.loc.deck)}${j.loc.mvz ? ' · MVZ ' + j.loc.mvz : ''}</span>${j.loc.precision ? `<br>${esc(j.loc.precision)}` : ''}</p>` : cabs.length || (j.spaces || []).length ? '' : '<p class="muted">Not located.</p>'}
       ${cabs.length ? `<p class="cab-line"><span class="muted small">${cabs.length > 1 ? 'Cabins' : 'Cabin'}</span> ${cabs.map(n => `<a class="chip sm" href="#/jobs?q=${n}&sort=cabin&v=all" translate="no">🚪 ${esc(n)}</a>`).join(' ')}</p>` : ''}
       ${(j.spaces || []).length ? `<p class="cab-line"><span class="muted small">Other places</span> ${j.spaces.map(z => `<span class="chip sm" translate="no">📍 ${esc(z.name)} · ${DECK_LABEL(z.deck)}</span>`).join(' ')}</p>` : ''}
+      <div id="d-maps" class="minimaps"></div>
       <dl class="kv mt">
         <dt>Reported by</dt><dd>${ut(j.reporter || Store.userName(j.createdBy))} — ${fmtDateTime(j.reportedAt)}</dd>
         <dt>Created by</dt><dd>${avatarHTML(Store.user(j.createdBy), 'xs')} ${esc(Store.userLabel(j.createdBy))}</dd>
@@ -140,7 +141,11 @@ JobView.detail = (id, container) => {
   const C = container;
   const rerender = () => { if (inPane) { JobView.detail(id, container); const card = $(`#flist .fcard[data-id="${id}"]`); if (card) card.outerHTML = jobCard(Store.job(id), true); } else App.render(); };
   Blobs.hydrate(C);
-  if (j.loc && j.loc.x != null) planSnapshot(j.loc, { w: 900, h: 340 }).then(src => { const m = $('#d-map', C); if (m && !src) m.hidden = true; if (m && src) { m.src = src; m.onclick = () => { App.planDeck = j.loc.deck; App.go('#/plan?deck=' + j.loc.deck); }; } });
+  planSnapshots(j, { w: 900, h: 340 }).then(L => {
+    const box = $('#d-maps', C); if (!box) return;
+    box.innerHTML = L.map(s => `<img class="minimap" data-deck="${s.deck}" src="${s.src}" alt="">`).join('');
+    $$('img', box).forEach(m => m.onclick = () => { App.planDeck = m.dataset.deck; App.go('#/plan?deck=' + m.dataset.deck); });
+  });
   $$('.gallery .ph[data-pid]', C).forEach(d => d.onclick = async () => {
     const p = j.photos.find(x => x.id === d.dataset.pid);
     const a = await photoViewer(p, { editable: mgr || p.by === Auth.user.id || j.createdBy === Auth.user.id });
@@ -345,6 +350,7 @@ JobView.edit = (id) => {
       <label class="f" for="fe-cabs">Other places concerned <span class="muted small">(optional — e.g. derusting in several cabins)</span></label>
       <div class="row places-add"><input type="text" id="fe-cabs" class="grow" placeholder="Cabin numbers: 445 443 410-420" inputmode="numeric" translate="no"><button type="button" class="btn sm" id="fe-cabs-add">＋ Add</button><button type="button" class="btn sm" id="fe-zones">📍 Choose spaces</button></div>
       <div id="fe-places" class="chips places"></div>
+      <div id="fe-maps" class="minimaps"></div>
       <div class="ck-box">
         <label class="row"><input type="checkbox" id="fe-ckp" ${D.ckPlaces ? 'checked' : ''}> <b>Checklist: one line per place</b> <span class="small muted">— tick each cabin / space when it is done</span></label>
         <ul class="cklist edit" id="fe-ck"></ul>
@@ -444,11 +450,19 @@ JobView.edit = (id) => {
     }
     $('#fe-loc').innerHTML = `<div class="lieu-box"><div class="grow">${L ? `📍 <b>${esc(L.zoneName || '')}</b><br><span class="muted small">${DECK_LABEL(L.deck)}${L.mvz ? ' · MVZ ' + L.mvz : ''}</span>` : '<span class="muted">No location</span>'}</div>
       <button type="button" class="btn sm primary" id="fe-loc-pick">⌖ ${L ? 'Change' : 'Choose on the plan'}</button>${L ? '<button type="button" class="btn sm ghost" id="fe-loc-del" aria-label="Clear">✕</button>' : ''}</div>
-      ${L ? `<input type="text" id="fe-loc-prec" value="${esc(L.precision || '')}" placeholder="Details (port side, near the door…)" style="margin-top:.4rem"><img class="minimap" id="fe-loc-img" style="margin-top:.4rem" alt="">` : ''}`;
+      ${L ? `<input type="text" id="fe-loc-prec" value="${esc(L.precision || '')}" placeholder="Details (port side, near the door…)" style="margin-top:.4rem">` : ''}`;
     $('#fe-loc-pick').onclick = () => pickLocation(D.loc).then(l => { if (l) { l.precision = D.loc ? D.loc.precision || '' : ''; D.loc = l; drawLoc(); } });
     const del = $('#fe-loc-del'); if (del) del.onclick = () => { D.loc = null; drawLoc(); };
     const pr = $('#fe-loc-prec'); if (pr) pr.oninput = () => { D.loc.precision = pr.value; };
-    if (L && L.x != null) { const s = await planSnapshot(L, { w: 900, h: 300 }); const im = $('#fe-loc-img'); if (im && s) im.src = s; }
+    drawMaps();
+  };
+  /* plan extracts: the location and every other place of the job */
+  let mapsTok = 0;
+  const drawMaps = async () => {
+    const t = ++mapsTok;
+    const L = await planSnapshots({ loc: D.loc, pax: D.pax, cabins: D.cabins || [], spaces: D.spaces || [] }, { w: 900, h: 300 });
+    const box = $('#fe-maps'); if (t !== mapsTok || !box) return;
+    box.innerHTML = L.map(s => `<img class="minimap" src="${s.src}" alt="">`).join('');
   };
   drawPhotos(); drawLoc(); drawTech();
   /* several places: other cabins + other spaces, and the checklist (one line per place + free tasks) */
@@ -460,7 +474,7 @@ JobView.edit = (id) => {
     $('#fe-places').innerHTML = P.length > 1 || D.cabins.length || D.spaces.length ? P.map((p, i) => `<span class="chip sm ${i === 0 && D.loc ? '' : 'on'} ${p.key.startsWith('c:') && Pack.available() && !Zones.cabin(p.key.slice(2)) ? 'late' : ''}">${p.key.startsWith('c:') ? '🚪' : '📍'} <span translate="no">${esc(p.key.startsWith('c:') ? p.key.slice(2) : p.label)}</span>${p.deck ? ' · ' + DECK_LABEL(p.deck) : ''}${i === 0 && D.loc ? '' : ` <button type="button" class="x" data-rm="${esc(p.key)}" aria-label="Remove">✕</button>`}</span>`).join('') + `<span class="small muted">${P.length} ${I18n.tr('place(s)')}</span>` : '';
     $$('#fe-places [data-rm]').forEach(b => b.onclick = () => { const k = b.dataset.rm; if (k.startsWith('c:')) D.cabins = D.cabins.filter(n => n !== k.slice(2)); else D.spaces = D.spaces.filter(z => 'z:' + z.zoneId !== k); drawPlaces(); dupLater(); });
     D.checklist = syncChecklist(D.checklist, P, D.ckPlaces);
-    drawCk();
+    drawCk(); drawMaps();
   };
   const drawCk = () => {
     $('#fe-ck').innerHTML = D.checklist.map(i => `<li class="${i.done ? 'done' : ''}"><span>${i.done ? '☑' : '☐'}</span><span class="grow" ${i.place ? '' : 'translate="no"'}>${esc(ckText(i))}</span>${i.done ? '' : `<button type="button" class="btn sm ghost" data-ckrm="${i.id}" aria-label="Remove">✕</button>`}</li>`).join('');

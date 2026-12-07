@@ -33,8 +33,7 @@ const Reports = {
     if (j.instructions) { blocks.push({ t: 'h', text: 'Instructions' }, { t: 'p', text: j.instructions }); }
     const ph = (j.photos || []).filter(p => !p.deleted);
     if (ph.length) blocks.push({ t: 'imgs', items: await Promise.all(ph.map(async p => { const i = await Exporter.imgFromBlob(p.annotated || p.blob); if (i) i.caption = p.caption || ''; return i; })) });
-    const snap = await planSnapshot(j.loc, { w: 1000, h: 380 });
-    if (snap) blocks.push({ t: 'imgs', width: 100, items: [{ src: snap, w: 1000, h: 380 }] });
+    (await planSnapshots(j, { w: 1000, h: 380 })).forEach(s => blocks.push({ t: 'imgs', width: 100, items: [{ src: s.src, w: 1000, h: 380 }] }));
     if (j.status === 'on_hold' && j.hold) blocks.push({ t: 'h', text: 'On hold' }, { t: 'p', text: Store.holdText(j.hold) });
     if (j.completion) {
       blocks.push({ t: 'h', text: 'Completed' }, { t: 'kv', rows: [['On', fmtDateTime(j.completion.date)], ['By', Store.userLabel(j.completion.by)], ['Parts used', j.completion.parts || '—'], ['Checked', j.verified ? fmtDateTime(j.verified.date) + ' — ' + Store.userName(j.verified.by) : 'not yet']] }, { t: 'p', text: j.completion.work || '' });
