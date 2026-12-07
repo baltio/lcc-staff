@@ -50,7 +50,7 @@ const FR = {
   // home, lists
   'Due today': 'Échéance aujourd\'hui', '✔ To check': '✔ À vérifier', '✔ Checked': '✔ Vérifié', 'Part late': 'Pièce en retard', 'No active job.': 'Aucun job actif.',
   '＋ New job': '＋ Nouveau job', '🖨 Work lists': '🖨 Listes de travail', '👥 Crew': '👥 Équipage', 'Active jobs': 'Jobs actifs', 'Overdue': 'En retard', 'HZD / PAX': 'HZD / PAX',
-  'Completed — to check': 'Terminés — à vérifier', 'Urgent & overdue': 'Urgents et en retard', 'All →': 'Tout →', 'late': 'en retard', 'None.': 'Aucun.',
+  'Completed — to check': 'Terminés — à vérifier', 'Urgent & overdue': 'Urgents et en retard', 'Priority jobs': 'À traiter en priorité', 'Nothing to handle first. 👍': 'Rien à traiter en priorité. 👍', 'All →': 'Tout →', 'late': 'en retard', 'None.': 'Aucun.',
   'Active jobs by person in charge': 'Jobs actifs par responsable', 'By technician': 'Par technicien', 'Red: overdue.': 'Rouge : en retard.',
   'Report a problem': 'Signaler un problème', 'Photo, place on the plan, priority — 1 minute': 'Photo, lieu sur le plan, priorité — 1 minute', 'Recently completed': 'Terminés récemment',
   '＋ Report a problem': '＋ Signaler un problème', '⌖ Plan': '⌖ Plan', 'My jobs': 'Mes jobs', 'My jobs to do': 'Mes jobs à faire', 'Completed by me': 'Terminés par moi',

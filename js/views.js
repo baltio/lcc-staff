@@ -107,7 +107,7 @@ Views.homeManager = () => {
     ${informHTML()}
       <div class="grid grid-2 mt">
       <div>
-        <div class="card"><h2>Urgent & overdue</h2>${listHTML(urgent.slice(0, 8), 'No urgent job. 👍')}${urgent.length > 8 ? `<p><a href="#/jobs?v=late">All (${urgent.length}) →</a></p>` : ''}</div>
+        <div class="card"><h2>Priority jobs</h2>${listHTML(urgent.slice(0, 8), 'Nothing to handle first. 👍')}${urgent.length > 8 ? `<p><a href="#/jobs?v=late">All (${urgent.length}) →</a></p>` : ''}</div>
         <div class="card"><h2>Completed — to check (${check.length})</h2>${listHTML(check.slice(0, 6), 'Nothing to check.')}${check.length > 6 ? `<p><a href="#/jobs?v=check">All →</a></p>` : ''}</div>
         <div class="card"><h2>On hold (${hold.length})</h2>${hold.length ? `<ul class="linklist">${hold.map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}<br><span class="muted small">${esc(j.hold ? j.hold.reason : '')}${j.hold && j.hold.eta ? ' · expected ' + fmtDate(j.hold.eta, { day: '2-digit', month: 'short' }) : ''}</span></a>${Store.isHoldLate(j) ? '<span class="badge late">late</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted">None.</p>'}</div>
       </div>
