@@ -3,7 +3,10 @@
    Sizes of the photos are known from blobIndex; the relay (2.5.0) gives the space used by the whole Google account. */
 'use strict';
 
-const STORAGE_DEF = { capacityGB: 14.5, archiveDays: 30, autoArchive: true, compress: true, deleteMonths: 24, binDays: 90 };
+/* 2.11.0: a job is stored 2 years at most after its completion (at least 1 year), then the Admin's clean-up deletes it unless "Keep";
+   the bin keeps a deleted job at least 7 days and only the Admin empties it */
+const STORAGE_DEF = { capacityGB: 14.5, archiveDays: 30, autoArchive: true, compress: true, deleteMonths: 24, binDays: 7 };
+const BIN_MIN_DAYS = 7, KEEP_MIN_MONTHS = 12;
 const GB = 1024 * 1024 * 1024;
 /* photos of archived jobs: 1280 px, JPEG 70 % (≈ 150–250 KB instead of 0.5–1 MB); smaller photos are left as they are */
 const SMALL_PHOTO = { max: 1280, q: 0.7, min: 300 * 1024 };
@@ -18,7 +21,8 @@ function fmtBytes(n) {
 const ageDays = iso => iso ? (Date.now() - new Date(iso).getTime()) / 864e5 : 0;
 
 const DriveSpace = {
-  cfg() { const c = Store.cfg('storage', STORAGE_DEF); ['capacityGB', 'archiveDays', 'deleteMonths', 'binDays'].forEach(k => { c[k] = +c[k] || 0; }); if (!c.capacityGB) c.capacityGB = STORAGE_DEF.capacityGB; return c; },
+  cfg() { const c = Store.cfg('storage', STORAGE_DEF); ['capacityGB', 'archiveDays', 'deleteMonths', 'binDays'].forEach(k => { c[k] = +c[k] || 0; }); if (!c.capacityGB) c.capacityGB = STORAGE_DEF.capacityGB; c.deleteMonths = Math.max(KEEP_MIN_MONTHS, c.deleteMonths || STORAGE_DEF.deleteMonths); c.binDays = Math.max(BIN_MIN_DAYS, c.binDays || BIN_MIN_DAYS); return c; },
+  isAdmin() { return !!(Auth.user && Auth.user.func === 'admin'); },
   /* when the file was added (older entries have no date: the id starts with the time) */
   blobAt(m) {
     if (m.at) return m.at;
@@ -39,7 +43,8 @@ const DriveSpace = {
       photos, nPhotos: onDrive.length, waiting: live.length - onDrive.length, small: onDrive.filter(m => m.small).length,
       data: new Blob([JSON.stringify(Store.data)]).size, perMonth: recent / months,
       active: jobs.filter(j => Store.isActive(j)).length, completed: jobs.filter(j => j.status === 'completed' && !j.archived).length,
-      archived: jobs.filter(j => j.archived).length, kept: jobs.filter(j => j.keep).length, purged: all.filter(j => j.purged).length
+      archived: jobs.filter(j => j.archived).length, kept: jobs.filter(j => j.keep).length, purged: all.filter(j => j.purged).length,
+      bin: all.filter(j => j.deleted && !j.purged).length, total: all.length
     };
   },
   archivable(j, c) {
@@ -52,8 +57,9 @@ const DriveSpace = {
     const toArchive = all.filter(j => this.archivable(j, c));
     const waitCheck = all.filter(j => j.status === 'completed' && !j.archived && !j.deleted && j.completion && ageDays(j.completion.date) > c.archiveDays && (Store.toVerify(j) || Store.toInform(j)));
     const archived = all.filter(j => j.archived && !j.deleted);
-    const toDelete = c.deleteMonths ? archived.filter(j => !j.keep && ageDays(j.archived.date) > c.deleteMonths * 30.4) : [];
-    const bin = all.filter(j => j.deleted && ageDays(j.updatedAt) > c.binDays);
+    const doneAt = j => (j.completion && j.completion.date) || j.archived.date;
+    const toDelete = this.isAdmin() ? archived.filter(j => !j.keep && ageDays(doneAt(j)) > c.deleteMonths * 30.4) : [];
+    const bin = this.isAdmin() ? all.filter(j => j.deleted && ageDays(j.updatedAt) > c.binDays) : [];
     const gone = new Set([...toDelete, ...bin].map(j => j.id));
     const small = new Set();
     [...archived, ...toArchive].filter(j => !gone.has(j.id)).forEach(j => jobBlobIds(j).forEach(id => small.add(id)));
@@ -149,7 +155,7 @@ const DriveSpace = {
         <dt>Data file</dt><dd>${fmtBytes(drive ? drive.dataSize : s.data)}</dd>
         ${drive ? `<dt>Rest of the account</dt><dd>${fmtBytes(other)} <span class="small muted">(${I18n.tr('Gmail, other Drive files, bin')})</span></dd>` : ''}
         <dt>Growth</dt><dd>${s.perMonth ? `≈ ${fmtBytes(s.perMonth)} / ${I18n.tr('month')}` + (monthsLeft > 0 && monthsLeft < 600 ? ` · ${I18n.tr(monthsLeft > 24 ? 'full in about ' + Math.round(monthsLeft / 12) + ' years' : 'full in about ' + Math.max(1, Math.round(monthsLeft)) + ' month(s)')}` : '') : '—'}</dd>
-        <dt>Jobs</dt><dd>${s.active} ${I18n.tr('active')} · ${s.completed} ${I18n.tr('completed')} · ${s.archived} ${I18n.tr('archived')}${s.kept ? ` · 📌 ${s.kept} ${I18n.tr('kept')}` : ''}${s.purged ? ` · ${s.purged} ${I18n.tr('deleted for good')}` : ''}</dd>
+        <dt>Jobs</dt><dd>${s.active} ${I18n.tr('active')} · ${s.completed} ${I18n.tr('completed')} · ${s.archived} ${I18n.tr('archived')}${s.kept ? ` · 📌 ${s.kept} ${I18n.tr('kept')}` : ''}${s.bin ? ` · 🗑 ${s.bin} ${I18n.tr('in the bin')}` : ''}${s.purged ? ` · ${s.purged} ${I18n.tr('deleted for good')}` : ''} <span class="small muted">(${s.total} ${I18n.tr('in the data file')})</span></dd>
         <dt>Last backup</dt><dd>${backup.date ? fmtDateTime(backup.date) + ' — ' + esc(Store.userName(backup.by)) + (backup.folder ? ` <span class="small muted" translate="no">(${esc(backup.folder)})</span>` : '') : `<span class="badge late">${I18n.tr('never')}</span>`}</dd>
         <dt>This device</dt><dd id="sto-local">…</dd>
       </dl>
@@ -167,10 +173,10 @@ const DriveSpace = {
           <label for="sto-ad">Archive completed jobs after (days)</label><input type="number" id="sto-ad" min="1" value="${c.archiveDays}">
           <label class="chk" for="sto-aa"><input type="checkbox" id="sto-aa" ${c.autoArchive ? 'checked' : ''}> Archive automatically (every day)</label><span></span>
           <label class="chk" for="sto-cp"><input type="checkbox" id="sto-cp" ${c.compress ? 'checked' : ''}> Make the photos of archived jobs smaller (1280 px)</label><span></span>
-          <label for="sto-dm">Delete archived jobs after (months, 0 = never)</label><input type="number" id="sto-dm" min="0" value="${c.deleteMonths}">
-          <label for="sto-bd">Empty the bin (deleted jobs) after (days)</label><input type="number" id="sto-bd" min="7" value="${c.binDays}">
+          <label for="sto-dm">Delete archived jobs after (months since completion)</label><input type="number" id="sto-dm" min="12" value="${c.deleteMonths}">
+          <label for="sto-bd">A deleted job stays in the bin at least (days)</label><input type="number" id="sto-bd" min="7" value="${c.binDays}">
         </div>
-        <p class="small muted">Jobs marked “📌 Keep” are never deleted. Jobs completed but not checked, or whose guest is not informed yet, are not archived.</p>
+        <p class="small muted">A job is stored two years at most after its completion, and never less than one year. Only the Admin deletes completed or archived jobs and empties the bin (“Optimise the storage”). Jobs marked “📌 Keep” are never deleted. Jobs completed but not checked, or whose guest is not informed yet, are not archived.</p>
         ${admin ? '<button class="btn primary" id="sto-save">Save the rules</button>' : ''}
       </details>`;
     this.local().then(n => { const e = $('#sto-local', box); if (e) e.textContent = fmtBytes(n) + ' ' + I18n.tr('(copy of the data and photos already viewed)'); });
@@ -188,7 +194,7 @@ const DriveSpace = {
       toast(I18n.tr((n + m) + ' photo(s) removed from this device (they stay on the Drive).'), 'ok', 5000); re();
     };
     const sv = $('#sto-save', box); if (sv) sv.onclick = () => {
-      const v = { capacityGB: +$('#sto-cap', box).value || STORAGE_DEF.capacityGB, archiveDays: Math.max(1, +$('#sto-ad', box).value || 30), autoArchive: $('#sto-aa', box).checked, compress: $('#sto-cp', box).checked, deleteMonths: Math.max(0, +$('#sto-dm', box).value || 0), binDays: Math.max(7, +$('#sto-bd', box).value || 90) };
+      const v = { capacityGB: +$('#sto-cap', box).value || STORAGE_DEF.capacityGB, archiveDays: Math.max(1, +$('#sto-ad', box).value || 30), autoArchive: $('#sto-aa', box).checked, compress: $('#sto-cp', box).checked, deleteMonths: Math.max(KEEP_MIN_MONTHS, +$('#sto-dm', box).value || STORAGE_DEF.deleteMonths), binDays: Math.max(BIN_MIN_DAYS, +$('#sto-bd', box).value || BIN_MIN_DAYS) };
       Store.setCfg('storage', v); Settings.set('storageDay', ''); toast('Rules saved', 'ok'); re();
     };
     if (Auth.pin && !Relay.demo() && (!drive || ageDays(drive.at) > 0.25)) this.readDrive(false).then(v => { if (v && (!drive || v.at !== drive.at) && box.isConnected) re(); });

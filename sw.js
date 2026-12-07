@@ -1,5 +1,5 @@
 /* LCC Maintenance service worker: offline use + notifications. Change VERSION for each release. */
-const VERSION = 'lcc-maint-2.10.2';
+const VERSION = 'lcc-maint-2.11.0';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/icons.js', 'js/qr.js', 'js/scan.js', 'js/vendor/jsQR.js', 'js/problems.js', 'js/db.js', 'js/i18n.js', 'js/store.js', 'js/merge.js', 'js/relay.js', 'js/auth.js', 'js/plan.js', 'js/pack.js', 'js/annotate.js',

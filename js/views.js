@@ -200,7 +200,7 @@ function bindMsel(id, opts, onChange) {
 document.addEventListener('click', e => $$('details.msel[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 
 const VIEWS_BY_PROFILE = {
-  manager: [['active', 'Active'], ['late', 'Overdue'], ['created', 'Created'], ['in_progress', 'In progress'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['check', 'To check'], ['completed', 'Completed'], ['archived', '🗄 Archive'], ['unassigned', 'No person in charge'], ['all', 'All'], ['deleted', '🗑 Deleted']],
+  manager: [['active', 'Active'], ['late', 'Overdue'], ['created', 'Created'], ['in_progress', 'In progress'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['check', 'To check'], ['completed', 'Completed'], ['archived', '🗄 Archive'], ['unassigned', 'No person in charge'], ['all', 'All'], ['deleted', '🗑 Bin']],
   technician: [['mine', 'My jobs'], ['active', 'Active (my trade)'], ['on_hold', 'On hold'], ['ext', '🏗 Technical stop / contractor'], ['completed', 'Completed'], ['archived', '🗄 Archive'], ['all', 'All']],
   service: [['active', 'In progress'], ['completed', 'Completed'], ['archived', '🗄 Archive'], ['all', 'All']]
 };

@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.10.2';
+const APP_VERSION = '2.11.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -386,8 +386,15 @@ const Store = {
   },
   isArchived(j) { return !!(j && j.archived) && !j.deleted; },
 
+  /* who may put a job in the bin: a manager for a job still open; a completed job only the Admin, one year after its completion */
+  canDelete(j) {
+    if (!j || !Auth.user || !Auth.isManager()) return false;
+    if (j.status !== 'completed') return true;
+    return Auth.user.func === 'admin' && !!j.completion && Date.now() - new Date(j.completion.date).getTime() >= 365 * 864e5;
+  },
   softDelete(id, del = true) {
     const j = this.job(id); if (!j) return;
+    if (del && !this.canDelete(j)) return;
     j.deleted = del; j.updatedAt = nowISO();
     j.journal.push(this.entry('edit', del ? 'Deleted' : 'Restored'));
     this.save();

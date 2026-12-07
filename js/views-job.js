@@ -122,7 +122,7 @@ JobView.detail = (id, container) => {
       ${mgr ? '<button class="btn" data-a="send">🖨 Export / send</button>' : ''}
       ${mgr && !active && !j.deleted ? (j.archived ? '<button class="btn" data-a="unarchive">🗄 Take out of the archive</button>' : '<button class="btn" data-a="archive">🗄 Move to the archive</button>') : ''}
       ${mgr && !j.deleted ? `<button class="btn" data-a="keep" title="${esc(I18n.tr('Never deleted by the storage clean-up'))}">${j.keep ? '📌 Do not keep any more' : '📌 Keep'}</button>` : ''}
-      ${mgr ? (j.deleted ? '<button class="btn" data-a="restore">↺ Restore</button>' : '<button class="btn danger" data-a="delete">🗑</button>') : ''}
+      ${mgr && j.deleted ? '<button class="btn" data-a="restore">↺ Restore</button>' : ''}${!j.deleted && Store.canDelete(j) ? '<button class="btn danger" data-a="delete">🗑</button>' : ''}
     </div></div>
     ${(j.checklist || []).length || (mgr && jobPlaces(j).length > 1) ? `<div class="card ck-card"><h2>☑ Checklist${(j.checklist || []).length ? ` <span class="badge ${ckDone(j) === j.checklist.length ? 'ok' : ''}">${ckDone(j)}/${j.checklist.length}</span>` : ''}</h2>
       ${(j.checklist || []).length ? `<div class="cr-bar"><span style="width:${100 * ckDone(j) / j.checklist.length}%"></span></div>
@@ -169,7 +169,7 @@ JobView.detail = (id, container) => {
     },
     assign: () => JobView.assignDialog(id, rerender),
     send: () => Exporter.dialog(() => Reports.jobDoc(j), { title: 'Export / send ' + j.num, to: (j.assignees || []).slice(), subject: `[${j.num}] ${prioText(j)} — ${j.title}` }),
-    delete: async () => { if (await confirmBox('Delete this job? A manager can restore it (Jobs › Deleted).', 'Delete', true)) { Store.softDelete(id, true); App.selected = null; App.go('#/jobs'); } },
+    delete: async () => { if (await confirmBox('Delete this job? It goes to the bin, where a manager can restore it (Jobs › Bin).', 'Delete', true)) { Store.softDelete(id, true); App.selected = null; App.go('#/jobs'); } },
     restore: () => { Store.softDelete(id, false); rerender(); },
     archive: () => { Store.archive(id, true); toast('Job archived', 'ok'); rerender(); },
     unarchive: () => { Store.archive(id, false); rerender(); },
