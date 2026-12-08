@@ -128,6 +128,7 @@ JobView.detail = (id, container) => {
       ${(j.checklist || []).length ? `<div class="cr-bar"><span style="width:${100 * ckDone(j) / j.checklist.length}%"></span></div>
       <ul class="cklist">${j.checklist.map(i => `<li class="${i.done ? 'done' : ''}"><label class="row grow"><input type="checkbox" data-ck="${i.id}" ${i.done ? 'checked' : ''} ${(work || mgr) && !j.deleted ? '' : 'disabled'}><span class="grow" ${i.place ? '' : 'translate="no"'}>${esc(ckText(i))}</span></label>${i.done ? `<span class="small muted nowrap">${fmtDateTime(i.at)}${i.by ? ' · ' + esc(Store.userName(i.by)) : ''}</span>` : ''}</li>`).join('')}</ul>` : ''}
       ${(work || mgr) && !j.deleted ? `<div class="btn-row mt">${mgr && jobPlaces(j).length > 1 && !j.ckPlaces ? `<button class="btn sm" data-a="ckplaces">☑ One line per place (${jobPlaces(j).length})</button>` : ''}<button class="btn sm" data-a="cktask">＋ Task</button></div>` : ''}</div>` : ''}
+    ${jobCat(j) === 'hzd' ? Hzd.cardHTML(j, Auth.isManager() && !j.deleted) : ''}
     ${ext ? `<div class="card ext-card"><h2>${EXT[ext].ico} ${EXT[ext].long}</h2>${j.ext.note ? `<p class="prewrap" translate="no">${esc(j.ext.note)}</p>` : ''}<p class="small muted">${j.ext.date ? fmtDateTime(j.ext.date) : ''}${j.ext.by ? ' — ' + esc(Store.userName(j.ext.by)) : ''} · ${I18n.tr('Kept open, never counted as overdue.')}</p></div>` : ''}
     ${links.length || sameCab.length ? `<div class="card links-card"><h2>🔗 Linked jobs${links.length ? ' (' + links.length + ')' : ''}</h2>
       ${links.length ? `<ul class="linklist">${links.map(x => `<li>${prioBadge(x)}<a class="grow" href="#/job/${x.id}"><b>${esc(x.num)}</b> ${ut(x.title)}<br><span class="small muted">${statusBadge(x.status)} ${esc(inChargeText(x))}${jobCabins(x).length ? ' · 🚪 ' + esc(jobCabins(x).join(' ')) : ''}</span></a><button class="btn sm ghost" data-unlink="${x.id}" aria-label="Unlink">✕</button></li>`).join('')}</ul>` : ''}
@@ -152,6 +153,8 @@ JobView.detail = (id, container) => {
     await handlePhotoAction(p, a, txt => { j.updatedAt = nowISO(); j.journal.push(Store.entry('edit', txt)); Store.save(); rerender(); });
   });
   const act = {
+    hzd: () => Hzd.editModal(j, rerender),
+    hzdnote: () => { const t = $('#hz-note', C).value.trim(); if (!t) { $('#hz-note', C).focus(); return; } Hzd.addNote(id, t); rerender(); },
     start: () => { Store.setStatus(id, 'in_progress'); rerender(); },
     resume: () => { Store.setStatus(id, 'in_progress', 'Work resumed'); rerender(); },
     complete: () => JobView.completeDialog(id, rerender),
@@ -315,6 +318,8 @@ JobView.edit = (id) => {
   const prof = Auth.profile();
   const D = isNew ? Object.assign({ title: '', trade: prof === 'technician' ? Auth.user.func : '', assignees: [], cat: '', priority: 'low', type: 'problem', photos: [], description: '', instructions: '', loc: null, reportedAt: nowISO(), reporter: '', pax: null, due: 'd3', dueDate: null }, App.prefill || {}) : clone(src);
   D.cat = jobCat(D); D.priority = jobLevel(D); D.type = jobType(D);
+  if (isNew && Hzd.preset) { D.cat = 'hzd'; D.due = 'custom'; D.dueDate = toISODate(new Date(Date.now() + 30 * 864e5)); }
+  Hzd.preset = false;
   App.prefill = null;
   if (!D.dueDate) D.dueDate = Store.dueDate(D.reportedAt, D.due);
   const canAssign = prof !== 'service';
@@ -324,6 +329,12 @@ JobView.edit = (id) => {
       <h1 style="margin-top:0">${isNew ? (prof === 'service' ? 'Report a problem' : 'New job') : 'Edit ' + esc(src.num)}</h1>
       <label class="f" for="fe-title">Title *</label>
       <div class="with-mic"><input type="text" id="fe-title" value="${esc(D.title)}" placeholder="e.g. Leak under washbasin cabin 412" maxlength="140"></div>
+      <label class="f">Location</label>
+      <div id="fe-loc"></div>
+      <label class="f" for="fe-cabs">Other places concerned <span class="muted small">(optional — e.g. derusting in several cabins)</span></label>
+      <div class="row places-add"><input type="text" id="fe-cabs" class="grow" placeholder="Cabin numbers: 445 443 410-420" inputmode="numeric" translate="no"><button type="button" class="btn sm" id="fe-cabs-add">＋ Add</button><button type="button" class="btn sm" id="fe-zones">📍 Choose spaces</button></div>
+      <div id="fe-places" class="chips places"></div>
+      <div id="fe-maps" class="minimaps"></div>
       <label class="f">Person in charge</label>
       <div class="chips" id="fe-trade"><button type="button" class="chip ${!D.trade ? 'on' : ''}" data-v="">❔ Don't know</button>${TRADES.map(t => `<button type="button" class="chip ${D.trade === t ? 'on' : ''}" data-v="${t}">${funcIcon(t)} ${funcLabel(t)}</button>`).join('')}</div>
       <div id="fe-sugg" class="sugg" hidden></div>
@@ -331,6 +342,7 @@ JobView.edit = (id) => {
       <div class="chips" id="fe-cat">${CATS.map(k => `<button type="button" class="chip prc pr-${k} ${D.cat === k ? 'on' : ''}" data-v="${k}" title="${esc(PRIOS[k].long)}">${PRIOS[k].label}</button>`).join('')}</div>
       <label class="f">Priority <span class="muted small">(optional — Low by default)</span></label>
       <div class="chips" id="fe-prio">${LEVELS.map(k => `<button type="button" class="chip prc pr-${k} ${D.priority === k ? 'on' : ''}" data-v="${k}" title="${esc(PRIOS[k].long)}">${PRIOS[k].label}</button>`).join('')}</div>
+      <div id="fe-hzd" class="hzd-box" ${D.cat === 'hzd' ? '' : 'hidden'}>${Hzd.formHTML(D.hzd || {}, isNew ? null : src)}</div>
       <div id="fe-pax" class="pax-box" ${D.cat === 'pax' || D.pax ? '' : 'hidden'}>
         <div class="grid grid-2"><div><label class="f" for="fe-pxn">Passenger name</label><input type="text" id="fe-pxn" value="${esc(D.pax ? D.pax.name : '')}" placeholder="Mr / Mrs …"></div>
         <div><label class="f" for="fe-pxc">Cabin</label><input type="text" id="fe-pxc" value="${esc(D.pax ? D.pax.cabin : '')}" placeholder="e.g. 412"></div></div>
@@ -345,12 +357,6 @@ JobView.edit = (id) => {
       <div class="with-mic"><textarea id="fe-desc" placeholder="What is wrong, since when, risks…">${esc(D.description)}</textarea></div>
       <label class="f" for="fe-ins">Instructions</label>
       <div class="with-mic"><textarea id="fe-ins" placeholder="For the technician: access, safety, key, contact, parts…">${esc(D.instructions || '')}</textarea></div>
-      <label class="f">Location</label>
-      <div id="fe-loc"></div>
-      <label class="f" for="fe-cabs">Other places concerned <span class="muted small">(optional — e.g. derusting in several cabins)</span></label>
-      <div class="row places-add"><input type="text" id="fe-cabs" class="grow" placeholder="Cabin numbers: 445 443 410-420" inputmode="numeric" translate="no"><button type="button" class="btn sm" id="fe-cabs-add">＋ Add</button><button type="button" class="btn sm" id="fe-zones">📍 Choose spaces</button></div>
-      <div id="fe-places" class="chips places"></div>
-      <div id="fe-maps" class="minimaps"></div>
       <div class="ck-box">
         <label class="row"><input type="checkbox" id="fe-ckp" ${D.ckPlaces ? 'checked' : ''}> <b>Checklist: one line per place</b> <span class="small muted">— tick each cabin / space when it is done</span></label>
         <ul class="cklist edit" id="fe-ck"></ul>
@@ -390,7 +396,8 @@ JobView.edit = (id) => {
   single('#fe-trade', 'trade', () => { D.assignees = D.assignees.filter(x => !D.trade || (Store.user(x) || {}).func === D.trade); drawTech(); drawSugg(); dupCheck(); });
   drawSugg();
   single('#fe-prio', 'priority');
-  single('#fe-cat', 'cat', () => { $('#fe-pax').hidden = D.cat !== 'pax' && !paxVal(); if (isNew && D.cat === 'hzd' && D.due !== 'asap' && D.due !== 'custom') $('#fe-due .chip[data-v=asap]').click(); });
+  single('#fe-cat', 'cat', () => { $('#fe-pax').hidden = D.cat !== 'pax' && !paxVal(); $('#fe-hzd').hidden = D.cat !== 'hzd'; });
+  Hzd.bind($('#fe-hzd'));
   single('#fe-type', 'type');
   $$('#fe-rpq .chip').forEach(c => c.onclick = () => { $('#fe-rpb').value = c.dataset.r; });
   single('#fe-due', 'due', setDue);
@@ -525,6 +532,12 @@ JobView.edit = (id) => {
       else { toast('Give the job a title.', 'err'); $('#fe-title').focus(); return; }
     }
     if (!D.cat) { toast('Choose a category: HZD, PAX or Crew.', 'err'); $('#fe-cat').scrollIntoView({ block: 'center' }); return; }
+    let hzd = null, hzdNote = null;
+    if (D.cat === 'hzd') {
+      const R = Hzd.read($('#fe-hzd'), D.hzd || {});
+      hzd = R.h; if (R.note) hzdNote = Hzd.note(R.note);
+      if (!hzd.dept) { toast('Choose the department: HOTEL, DECK or ENGINE.', 'err'); $('#fe-hzd').scrollIntoView({ block: 'center' }); return; }
+    }
     D.reporter = $('#fe-rpb').value.trim() || (isNew ? uName(Auth.user) : D.reporter || Store.userName(D.createdBy));
     D.pax = paxVal();
     if ($('#fe-cabs').value.trim()) addCabins();
@@ -533,6 +546,8 @@ JobView.edit = (id) => {
     if ($('#fe-ckt').value.trim()) addTask();
     D.checklist = syncChecklist(D.checklist, jobPlaces(Object.assign({}, D, { cabins })), D.ckPlaces);
     const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, instructions: D.instructions, loc: D.loc, cabins, spaces: D.spaces, checklist: D.checklist, ckPlaces: D.ckPlaces, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
+    if (hzd) fields.hzd = hzd;
+    if (hzdNote) fields.hzdNotes = ((src && src.hzdNotes) || []).concat(hzdNote);
     if ($('#fe-ext')) {
       const note = $('#fe-extn').value.trim();
       if (extK !== jobExt(D) || (extK && note !== ((D.ext && D.ext.note) || ''))) fields.ext = extK ? { kind: extK, note, date: nowISO(), by: Auth.user.id } : null;

@@ -179,8 +179,9 @@ const Cruises = {
           const loc = [j.loc ? j.loc.zoneName : '', (j.cabins || []).join(' ')].filter(Boolean).join(' ');
           const end = j.completion ? j.completion.date : null;
           const com = j.status === 'completed' ? (j.completion && j.completion.work) || '' : j.status === 'on_hold' && j.hold ? Store.holdText(j.hold).replace(/\n/g, ' — ') : '';
+          const hc = jobCat(j) === 'hzd' ? Hzd.parts(j).map(p => p.text).join(' — ') : '';
           return [j.num, { date: toISODate(d) }, pad2(d.getHours()) + ':' + pad2(d.getMinutes()), j.reporter || Store.userName(j.createdBy), loc, j.title,
-            I18n.tr(STATUSES[j.status].label) + (jobExt(j) ? ' · ' + I18n.tr(EXT[jobExt(j)].label) : ''), com, end ? { date: toISODate(new Date(end)) } : '',
+            I18n.tr(STATUSES[j.status].label) + (jobExt(j) ? ' · ' + I18n.tr(EXT[jobExt(j)].label) : ''), [com, hc].filter(Boolean).join(' — '), end ? { date: toISODate(new Date(end)) } : '',
             daysBetween(toISODate(d), end ? toISODate(new Date(end)) : todayISO())];
         })
       };

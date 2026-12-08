@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.11.0';
+const APP_VERSION = '2.12.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -59,7 +59,7 @@ const REPORTERS = ['Guest', 'Crew member'];
 
 /* Priorities, most urgent first. The colour (css --pr-<key>) is the colour of the job card. */
 const PRIOS = {
-  hzd: { label: 'HZD', long: 'Hazard', rank: 0 },
+  hzd: { label: 'HZD', long: 'Hotel Zero Defaut', rank: 0 },
   pax: { label: 'PAX', long: 'Passenger impact', rank: 1 },
   crew: { label: 'Crew', long: 'Crew impact', rank: 2 },
   high: { label: 'High', long: 'High', rank: 3 },
@@ -277,7 +277,7 @@ const Store = {
   },
   updateJob(id, patch) {
     const j = this.job(id); if (!j) return;
-    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger', cabins: 'cabins', spaces: 'places', checklist: 'checklist', ckPlaces: 'checklist', ext: 'technical stop / contractor' };
+    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger', cabins: 'cabins', spaces: 'places', hzd: 'HZD follow-up', hzdNotes: 'HZD comment', checklist: 'checklist', ckPlaces: 'checklist', ext: 'technical stop / contractor' };
     const changed = [];
     Object.keys(patch).forEach(k => {
       if (JSON.stringify(j[k]) === JSON.stringify(patch[k])) return;
@@ -389,6 +389,7 @@ const Store = {
   /* who may put a job in the bin: a manager for a job still open; a completed job only the Admin, one year after its completion */
   canDelete(j) {
     if (!j || !Auth.user || !Auth.isManager()) return false;
+    if (jobCat(j) === 'hzd') return HZD_DELETE.includes(Auth.user.func);
     if (j.status !== 'completed') return true;
     return Auth.user.func === 'admin' && !!j.completion && Date.now() - new Date(j.completion.date).getTime() >= 365 * 864e5;
   },

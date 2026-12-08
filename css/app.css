@@ -368,6 +368,30 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.chip:focus-visible{o
 .badge.st-completed{background:#eceff1;color:#455a64;border-color:#cfd8dc}
 .badge.verify{background:#ede7f6;color:#4a2b8a;border-color:#d1c4e9}
 .kpis.k3{grid-template-columns:repeat(3,1fr)}
+@media (min-width:640px){.kpis.k6{grid-template-columns:repeat(6,1fr)}}
+.kpi.pax{border-top-color:var(--pr-pax,#7b1fa2)}
+/* ---------- HZD (2.12.0) ---------- */
+.hzd-box{border:1px solid var(--line);border-left:4px solid var(--pr-hzd,#c62828);border-radius:10px;padding:.6rem .8rem;margin:.6rem 0;background:var(--card)}
+.hzd-box .hzd-h{margin:0 0 .2rem}
+.hzd-grid{display:grid;gap:.5rem;grid-template-columns:1fr}
+@media (min-width:640px){.hzd-grid{grid-template-columns:1fr 1fr}.hzd-grid.g3{grid-template-columns:1.3fr 1fr 1.3fr}}
+.hzd-grid.req,.hzd-grid.po{border-radius:8px;padding:.1rem .5rem .5rem;margin-top:.5rem}
+.hzd-grid.req{background:rgba(252,228,214,.45)}.hzd-grid.po{background:rgba(189,215,238,.45)}
+.hzd-notes{white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;margin:.2rem 0 .4rem;font-size:.92rem;max-height:14rem;overflow:auto}
+.hzd-notes .red,.hzd-card .red{color:#d32f2f}
+.hzd-g{font-weight:700}.hzd-g.ok{color:#00a04a}.hzd-g.bad{color:#d32f2f}.hzd-g.done{color:var(--muted)}
+.hzd-bar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}.hzd-bar label{gap:.4rem;font-size:.9rem}.hzd-bar input{width:auto}
+.hzd-wrap{overflow-x:auto;padding:.4rem}
+table.hzd-t{border-collapse:collapse;width:100%;min-width:1650px;font-size:.84rem;background:#fff;color:#000}
+table.hzd-t th,table.hzd-t td{border:1px solid #333;padding:.35rem .4rem;vertical-align:middle;white-space:pre-wrap;overflow-wrap:break-word}
+table.hzd-t td:nth-child(1),table.hzd-t td:nth-child(2),table.hzd-t td:nth-child(4),table.hzd-t td:nth-child(5),table.hzd-t td:nth-child(7),table.hzd-t td:nth-child(8){white-space:nowrap}
+table.hzd-t tr.sec td,table.hzd-t tr.none td{white-space:normal}
+table.hzd-t th{font-weight:700;text-align:center}table.hzd-t .c{text-align:center}
+table.hzd-t .rq{background:#fce4d6}table.hzd-t .po{background:#bdd7ee}
+table.hzd-t .mo{background:#ff0}table.hzd-t td:last-child{vertical-align:top}table.hzd-t .ti,table.hzd-t .sec td{background:#d9d9d9;font-weight:700;text-decoration:underline;text-align:center}
+table.hzd-t .red{color:#e00000}table.hzd-t .blk{color:#000}table.hzd-t tr.j{cursor:pointer}table.hzd-t tr.j:hover td{box-shadow:inset 0 0 0 999px rgba(29,95,160,.10)}
+table.hzd-t tr.none td{text-align:center;color:#888}
+table.hzd-t td:nth-child(3){min-width:300px}table.hzd-t td:nth-child(6),table.hzd-t td:nth-child(9){min-width:90px}table.hzd-t td:nth-child(10){min-width:95px}table.hzd-t td:nth-child(11){min-width:380px}
 /* Job sheet */
 .job-card{border-top:10px solid var(--c);background:color-mix(in srgb,var(--c) 6%,var(--surface))}
 .job-card.pr-hzd{--c:var(--pr-hzd)}.job-card.pr-pax{--c:var(--pr-pax)}.job-card.pr-crew{--c:var(--pr-crew)}.job-card.pr-high{--c:var(--pr-high)}.job-card.pr-medium{--c:var(--pr-medium)}.job-card.pr-low{--c:var(--pr-low)}

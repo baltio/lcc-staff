@@ -34,6 +34,7 @@ const ICONS = {
   lighthouse: '<path d="M9 21l1.2-11.5h3.6L15 21zM7.5 21h9M9.6 9.5h4.8M10.4 9.5V6.6h3.2v2.9M12 6.6V4.8M4.5 4.5l3.4 1.6M19.5 4.5l-3.4 1.6M4.5 10l3.4-.7M19.5 10l-3.4-.7"/>',
   clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M8.5 10h7M8.5 13.8h7M8.5 17.6h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  zerodef: '<circle cx="12" cy="12" r="8.6"/><path d="m8.3 12.3 2.5 2.5 4.9-5.3"/>',
   shipplan: '<path d="M2.5 12c0-2.6 3.2-4.6 7.4-4.6h8.4L21.5 12l-3.2 4.6H9.9c-4.2 0-7.4-2-7.4-4.6z"/><path d="M9.5 9.8v4.4M13.5 9.8v4.4M17 12h-.01"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.4" class="f"/>',
   printer: '<path d="M7 9V3.5h10V9M7 17H4.5V9h15v8H17"/><rect x="7" y="13.5" width="10" height="7"/>',

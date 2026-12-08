@@ -95,10 +95,11 @@ Views.homeManager = () => {
   $('#view').innerHTML = `
     ${heroHTML('<a class="btn primary" href="#/new">＋ New job</a><a class="btn" href="#/reports">🖨 Work lists</a>' + (Auth.canAdmin() ? '<a class="btn" href="#/crew">👥 Crew</a>' : ''))}
     ${scopeBarHTML()}
-    <div class="kpis">
+    <div class="kpis k6">
       <a class="kpi" href="#/jobs?v=active"><div class="v">${act.length}</div><div class="l">Active jobs</div></a>
       <a class="kpi late" href="#/jobs?v=late"><div class="v">${late.length}</div><div class="l">Overdue</div></a>
-      <a class="kpi crit" href="#/jobs?v=active&p=urgent"><div class="v">${act.filter(j => ['hzd', 'pax'].includes(jobCat(j))).length}</div><div class="l">HZD / PAX</div></a>
+      <a class="kpi crit" href="${Auth.isManager() ? '#/hzd' : '#/jobs?v=active&p=hzd'}"><div class="v">${act.filter(j => jobCat(j) === 'hzd').length}</div><div class="l">HZD</div></a>
+      <a class="kpi pax" href="#/jobs?v=active&p=pax"><div class="v">${act.filter(j => jobCat(j) === 'pax').length}</div><div class="l">PAX</div></a>
       <a class="kpi soon" href="#/jobs?v=on_hold"><div class="v">${hold.length}</div><div class="l">On hold</div></a>
       <a class="kpi ok" href="#/jobs?v=check"><div class="v">${check.length}</div><div class="l">Completed — to check</div></a>
     </div>
@@ -107,7 +108,7 @@ Views.homeManager = () => {
     ${informHTML()}
       <div class="grid grid-2 mt">
       <div>
-        <div class="card"><h2>Priority jobs</h2>${listHTML(urgent.slice(0, 8), 'Nothing to handle first. 👍')}${urgent.length > 8 ? `<p><a href="#/jobs?v=late">All (${urgent.length}) →</a></p>` : ''}</div>
+        <div class="card"><h2>To do</h2>${listHTML(urgent.slice(0, 8), 'Nothing to do. 👍')}${urgent.length > 8 ? `<p><a href="#/jobs?v=late">All (${urgent.length}) →</a></p>` : ''}</div>
         <div class="card"><h2>Completed — to check (${check.length})</h2>${listHTML(check.slice(0, 6), 'Nothing to check.')}${check.length > 6 ? `<p><a href="#/jobs?v=check">All →</a></p>` : ''}</div>
         <div class="card"><h2>On hold (${hold.length})</h2>${hold.length ? `<ul class="linklist">${hold.map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}<br><span class="muted small">${esc(j.hold ? j.hold.reason : '')}${j.hold && j.hold.eta ? ' · expected ' + fmtDate(j.hold.eta, { day: '2-digit', month: 'short' }) : ''}</span></a>${Store.isHoldLate(j) ? '<span class="badge late">late</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted">None.</p>'}</div>
       </div>
