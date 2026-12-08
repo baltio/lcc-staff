@@ -143,6 +143,8 @@ const FR = {
   '＋ New HZD': '＋ Nouveau HZD', '⇪ Import the Excel report': '⇪ Importer le rapport Excel', 'Open': 'Ouverts', 'New since the last meeting': 'Nouveaux depuis la dernière réunion', 'Closed since the last meeting': 'Clos depuis la dernière réunion',
   'Last meeting': 'Dernière réunion', 'This meeting': 'Cette réunion', 'Empty = today': 'Vide = aujourd\'hui', 'Closed': 'Clos', 'No progress': 'Pas d\'avancement', 'Cancelled': 'Annulé',
   'The sections follow the two dates. In red: changed since the last meeting. A job closed before the last meeting leaves the report.': 'Les sections suivent ces deux dates. En rouge : modifié depuis la dernière réunion. Un job clos avant la dernière réunion sort du rapport.',
+  // 2.15.0
+  'Function title': 'Intitulé de la fonction', '(optional — to rename the function of this profile, e.g. “2nd Carpenter”)': '(facultatif — pour renommer la fonction de ce profil, ex. « 2nd Carpenter »)', 'The HZD jobs are not listed here: choose the HZD category, or open the': 'Les jobs HZD ne sont pas listés ici : choisissez la catégorie HZD, ou ouvrez la', 'HZD page': 'page HZD',
   // 2.14.0 — statistics
   'Statistics': 'Statistiques', '30 days': '30 jours', '90 days': '90 jours', '12 months': '12 mois', '2 years': '2 ans', 'Cruise…': 'Croisière…', 'Computed from the jobs kept in the application (2 years at most).': 'Calculé à partir des jobs conservés dans l\'application (2 ans au plus).',
   'Jobs created': 'Jobs créés', 'Jobs completed': 'Jobs terminés', 'Completed on time': 'Terminés dans les délais', 'Average time to complete': 'Délai moyen de traitement', 'Jobs created and completed': 'Jobs créés et terminés', 'per day': 'par jour', 'per week': 'par semaine', 'per month': 'par mois',

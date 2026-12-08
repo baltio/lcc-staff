@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.14.0';
+const APP_VERSION = '2.15.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -34,7 +34,8 @@ const FUNCTIONS = {
   bosun: { label: 'Bosco', profile: 'technician', ico: '⛓️', svg: 'anchor' },
   safety: { label: 'Safety Officer', profile: 'technician', ico: '🦺', svg: 'lifebuoy' },
   security: { label: 'Security Officer', profile: 'technician', ico: '🛡️', svg: 'shieldlock' },
-  environment: { label: 'Environment Officer', profile: 'technician', ico: '🌿', svg: 'leaf' }
+  environment: { label: 'Environment Officer', profile: 'technician', ico: '🌿', svg: 'leaf' },
+  hk_tech: { label: 'Housekeeping', profile: 'technician', ico: '🧹', svg: 'bed' }
 };
 /* former functions: the OSSEO profile was split (2.10.0) — the existing profile (and its PIN) and its jobs go to the Security Officer */
 const FUNC_RENAMED = { osseo: 'security' };
@@ -170,9 +171,11 @@ function funcLabel(f) { return (FUNCTIONS[f] || {}).label || f || '—'; }
 function funcShort(f) { return funcLabel(f).split(' (')[0]; }
 /* A profile may have no personal name: the function is then shown. A name equal to the function counts as no name. */
 function hasName(u) { if (!u || !u.name || !u.name.trim()) return false; const n = norm(u.name); return n !== norm(funcLabel(u.func)) && n !== norm(funcShort(u.func)); }
-function uName(u) { return !u ? '—' : hasName(u) ? u.name : funcLabel(u.func); }
+/* the function of a profile: its own title when a manager renamed it (Crew & PINs), else the label of the function */
+function userFunc(u) { return !u ? '—' : (u.title && String(u.title).trim()) || funcLabel(u.func); }
+function uName(u) { return !u ? '—' : hasName(u) ? u.name : userFunc(u); }
 /* second line under the name: the function, or the profile type when the function is already the title */
-function uSub(u) { return !u ? '' : hasName(u) ? funcLabel(u.func) : PROFILES[profileOf(u)].label; }
+function uSub(u) { return !u ? '' : hasName(u) ? userFunc(u) : PROFILES[profileOf(u)].label; }
 function funcIcon(f) { const F = FUNCTIONS[f] || {}; return (F.svg && ico(F.svg)) || F.ico || ico('user'); }
 /* personal icon chosen by the user: 'svg:<name>' (drawn icon) or an emoji (older choice) */
 function userIconHTML(i) { return i && i.startsWith('svg:') ? ico(i.slice(4)) : esc(i || ''); }
@@ -232,7 +235,7 @@ const Store = {
   },
   user(id) { return this.data.users[id]; },
   userName(id) { const u = this.data.users[id]; return u ? uName(u) : (id ? '(unknown)' : '—'); },
-  userLabel(id) { const u = this.data.users[id]; if (!u) return '—'; const f = funcLabel(u.func); return hasName(u) ? u.name + ' — ' + f : f; },
+  userLabel(id) { const u = this.data.users[id]; if (!u) return '—'; const f = userFunc(u); return hasName(u) ? u.name + ' — ' + f : f; },
   saveUser(u) {
     const t = nowISO();
     if (!u.id) { u.id = uid('u'); u.createdAt = t; }

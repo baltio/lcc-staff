@@ -53,6 +53,7 @@ Views.userDialog = (id) => {
     <div class="row"><span id="ud-av"></span><div class="btn-row"><button type="button" class="btn sm" id="ud-ph">📷 Photo</button><button type="button" class="btn sm" id="ud-phx">✕ No photo</button></div></div>
     <label class="f">Name <span class="muted small">(optional — the function is shown when empty)</span></label><input type="text" id="ud-n" value="${esc(hasName(U) ? U.name : '')}" placeholder="First name LAST NAME">
     <label class="f">Function *</label><select id="ud-f">${Object.keys(PROFILES).map(p => `<optgroup label="${PROFILES[p].label}">${Object.entries(FUNCTIONS).filter(([, f]) => f.profile === p).map(([k, f]) => `<option value="${k}" ${U.func === k ? 'selected' : ''}>${f.label}</option>`).join('')}</optgroup>`).join('')}</select>
+    <label class="f">Function title <span class="muted small">(optional — to rename the function of this profile, e.g. “2nd Carpenter”)</span></label><input type="text" id="ud-t" value="${esc(U.title || '')}" maxlength="40" translate="no">
     <label class="f">Icon (when there is no photo)</label><div class="chips icons" id="ud-i">${ICON_CHOICES.map(i => `<button type="button" class="chip ${U.icon === i ? 'on' : ''}" title="${i.slice(4)}" data-i="${i}">${userIconHTML(i)}</button>`).join('')}</div>
     <div id="ud-scw"><label class="f">Responsible by default for</label><div class="chips" id="ud-sc"></div>
       <p class="small muted">Managers always see every job; these trades are shown first (dashboard, job list, notifications). None selected = overview of all trades.</p></div>
@@ -69,13 +70,15 @@ Views.userDialog = (id) => {
     $('#ud-sc', body).innerHTML = TRADES.map(t => `<button type="button" class="chip ${SC.includes(t) ? 'on' : ''}" data-t="${t}">${funcIcon(t)} ${funcShort(t)}</button>`).join('');
     $$('#ud-sc .chip', body).forEach(c => c.onclick = () => { const t = c.dataset.t; SC = SC.includes(t) ? SC.filter(x => x !== t) : SC.concat(t); c.classList.toggle('on', SC.includes(t)); });
   };
-  av(); drawScope();
-  $('#ud-f', body).onchange = () => { SC = null; av(); drawScope(); };
+  const ph = () => { $('#ud-t', body).placeholder = I18n.tr(funcLabel($('#ud-f', body).value)); };
+  av(); drawScope(); ph();
+  $('#ud-f', body).onchange = () => { SC = null; av(); drawScope(); ph(); };
   $('#ud-ph', body).onclick = async () => { const p = await profilePhoto(); if (p) { U.photo = p; av(); } };
   $('#ud-phx', body).onclick = () => { U.photo = ''; av(); };
   $$('[data-i]', body).forEach(b => b.onclick = () => { U.icon = U.icon === b.dataset.i ? '' : b.dataset.i; $$('[data-i]', body).forEach(x => x.classList.toggle('on', x.dataset.i === U.icon)); av(); });
   openModal({ title: src ? 'Profile — ' + uName(src) : 'New profile', body, actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'primary', onClick: async () => {
     U.name = $('#ud-n', body).value.trim(); U.func = $('#ud-f', body).value; U.email = $('#ud-e', body).value.trim();
+    U.title = $('#ud-t', body).value.trim(); if (norm(U.title) === norm(funcLabel(U.func))) U.title = '';
     if ((FUNCTIONS[U.func] || {}).profile === 'manager' && SC) { const d = MANAGER_SCOPE[U.func] || []; if (SC.length === d.length && SC.every(t => d.includes(t))) delete U.scope; else U.scope = SC; } else delete U.scope;
     if (src) U.active = $('#ud-a', body).checked;
     if (src && src.id === Auth.user.id && U.active === false) { toast('You cannot deactivate your own profile.', 'err'); return false; }
@@ -191,7 +194,7 @@ Views.settings = () => {
     <div class="grid grid-2">
     <div>
       <div class="card"><h2>My profile</h2>
-        <div class="row">${avatarHTML(u, 'xl')}<div class="grow"><b>${esc(uName(u))}</b><br><span class="muted">${hasName(u) ? esc(funcLabel(u.func)) + ' · ' : ''}${PROFILES[profileOf(u)].label}</span></div></div>
+        <div class="row">${avatarHTML(u, 'xl')}<div class="grow"><b>${esc(uName(u))}</b><br><span class="muted">${hasName(u) ? esc(userFunc(u)) + ' · ' : ''}${PROFILES[profileOf(u)].label}</span></div></div>
         <div class="btn-row mt"><button class="btn" id="st-ph">📷 My photo</button><button class="btn" id="st-ic">🙂 My icon</button><button class="btn" id="st-pin">🔑 Change my PIN</button></div>
       </div>
       <div class="card"><h2>Appearance</h2>

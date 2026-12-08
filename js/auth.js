@@ -210,7 +210,7 @@ const Lock = {
         ${last ? `<button class="resume" data-u="${last.id}">${avatarHTML(last, 'lg')}<span><small>${I18n.tr('Continue as')}</small><b>${esc(uName(last))}</b><span>${esc(uSub(last))}</span></span><span class="go">›</span></button>` : ''}
         <h2>Who is signing in?</h2>
         ${users.length > 8 ? `<input type="search" id="lk-q" placeholder="Search a name or function" value="${esc(this.q)}">` : ''}
-        <div id="lk-tiles">${groups.map(([p, L]) => `<h3>${PROFILES[p].label}</h3><div class="tiles">${L.map(u => `<button class="tile" data-u="${u.id}" data-s="${esc(norm((u.name || '') + ' ' + funcLabel(u.func)))}">${avatarHTML(u, 'lg')}<b>${esc(uName(u))}</b><span>${esc(uSub(u))}</span></button>`).join('')}</div>`).join('')}</div>
+        <div id="lk-tiles">${groups.map(([p, L]) => `<h3>${PROFILES[p].label}</h3><div class="tiles">${L.map(u => `<button class="tile" data-u="${u.id}" data-s="${esc(norm((u.name || '') + ' ' + funcLabel(u.func) + ' ' + (u.title || '')))}">${avatarHTML(u, 'lg')}<b>${esc(uName(u))}</b><span>${esc(uSub(u))}</span></button>`).join('')}</div>`).join('')}</div>
         <div class="lock-lang">${[['en', 'English'], ['fr', 'Français']].map(([k, l]) => `<button class="chip ${I18n.lang === k ? 'on' : ''}" data-lang="${k}" translate="no">${l}</button>`).join('')}</div>
         <div class="lock-install">${Install.btn('sm')}</div>
         ${Relay.demo() ? '<p class="small lock-note">Demo mode — data stays on this device. PIN of every demo profile: <b>1234</b>.</p>' : ''}

@@ -43,7 +43,7 @@ function heroHTML(sub) {
   const hello = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   return `<div class="hero photo"><img class="hero-mono" src="img/logo/monogramme-blanc.png" alt="">
     <div class="hero-user">${avatarHTML(u, 'lg')}<div><h1>${hello}${hasName(u) ? ', ' + esc(u.name.split(' ')[0]) : ''}</h1>
-    <div class="hero-date">${esc(funcLabel(u.func))} · ${new Date().toLocaleDateString(I18n.locale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div></div>
+    <div class="hero-date">${esc(userFunc(u))} · ${new Date().toLocaleDateString(I18n.locale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div></div>
     ${sub ? `<div class="quick">${sub}</div>` : ''}</div>`;
 }
 /* PAX jobs completed, guest not told yet (Reception, Hotel Manager) */
@@ -80,10 +80,11 @@ function bindScope(redraw) { $$('#scope .chip').forEach(c => c.onclick = () => {
 const scoped = L => App.filters.s === 'all' ? L : L.filter(j => Store.inScope(j));
 
 Views.homeManager = () => {
-  const all = scoped(Store.jobs());
+  // the HZD jobs have their own page: on the dashboard they only count in the HZD card
+  const every = scoped(Store.jobs()), all = every.filter(j => jobCat(j) !== 'hzd');
   const act = all.filter(j => Store.isActive(j));
   const late = act.filter(j => Store.isLate(j));
-  const urgent = Store.sort(act.filter(j => ['hzd', 'pax'].includes(jobCat(j)) || Store.isLate(j)));
+  const urgent = Store.sort(act.filter(j => jobCat(j) === 'pax' || Store.isLate(j)));
   const hold = Store.sort(act.filter(j => j.status === 'on_hold'));
   const check = all.filter(j => Store.toVerify(j)).sort((a, b) => (b.completion?.date || '').localeCompare(a.completion?.date || ''));
   const created = act.filter(j => j.status === 'created');
@@ -98,7 +99,7 @@ Views.homeManager = () => {
     <div class="kpis k6">
       <a class="kpi" href="#/jobs?v=active"><div class="v">${act.length}</div><div class="l">Active jobs</div></a>
       <a class="kpi late" href="#/jobs?v=late"><div class="v">${late.length}</div><div class="l">Overdue</div></a>
-      <a class="kpi crit" href="${Auth.isManager() ? '#/hzd' : '#/jobs?v=active&p=hzd'}"><div class="v">${act.filter(j => jobCat(j) === 'hzd').length}</div><div class="l">HZD</div></a>
+      <a class="kpi crit" href="${Auth.isManager() ? '#/hzd' : '#/jobs?v=active&p=hzd'}"><div class="v">${every.filter(j => Store.isActive(j) && jobCat(j) === 'hzd').length}</div><div class="l">HZD</div></a>
       <a class="kpi pax" href="#/jobs?v=active&p=pax"><div class="v">${act.filter(j => jobCat(j) === 'pax').length}</div><div class="l">PAX</div></a>
       <a class="kpi soon" href="#/jobs?v=on_hold"><div class="v">${hold.length}</div><div class="l">On hold</div></a>
       <a class="kpi ok" href="#/jobs?v=check"><div class="v">${check.length}</div><div class="l">Completed — to check</div></a>
@@ -268,6 +269,7 @@ Views.jobs = (params, selId) => {
         <label class="sortsel small">Sort <select id="fsort">${JOB_SORTS.map(([k, l]) => `<option value="${k}" ${F.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <button class="btn sm ghost" id="freset" hidden>✕ Reset filters</button>
       </div>
+      ${mgr ? '<p class="small muted" id="fhzd" style="margin:0 0 .4rem"><span>The HZD jobs are not listed here: choose the HZD category, or open the</span> <a href="#/hzd">HZD page</a>.</p>' : ''}
       <div class="row" style="margin-bottom:.5rem"><span class="muted small" id="fcount"></span><span class="spacer"></span>${mgr ? '<button class="btn sm" id="fpick">☑ Select jobs</button><button class="btn sm" id="fexport">🖨 Export this list</button>' : ''}</div>
       ${mgr ? `<div class="pickbar" id="pickbar" hidden><b id="pick-n"></b><button class="btn sm" data-pk="all">Select all</button><button class="btn sm" data-pk="none">Clear</button><span class="spacer"></span><button class="btn sm primary" data-pk="send">🖨 Export / send</button><button class="btn sm" data-pk="end">Done</button></div>` : ''}
       <div class="flist" id="flist"></div>
@@ -278,6 +280,8 @@ Views.jobs = (params, selId) => {
     const solo = F.v.find(v => SOLO_VIEWS.includes(v));
     let L = (solo === 'deleted' ? Store.jobs({ deleted: true }) : Store.visibleJobs()).filter(j => {
       if (!solo && !F.v.some(v => viewMatch(j, v, u))) return false;
+      // managers: the HZD jobs are on the HZD page; here they come only when the HZD category is chosen
+      if (mgr && solo !== 'deleted' && jobCat(j) === 'hzd' && !F.cat.includes('hzd')) return false;
       if (F.cat.length && !F.cat.includes(jobCat(j))) return false;
       if (F.lvl.length && !F.lvl.includes(jobLevel(j))) return false;
       if (mgr && F.s !== 'all' && !F.t.length && !F.a.length && !Store.inScope(j)) return false;
@@ -310,6 +314,7 @@ Views.jobs = (params, selId) => {
     const L = list();
     App._jobList = L;
     $('#fcount').textContent = L.length + ' job(s)';
+    const hz = $('#fhzd'); if (hz) hz.hidden = F.cat.includes('hzd');
     $('#freset').hidden = !(F.cat.length || F.lvl.length || F.t.length || F.a.length || F.deck.length || F.cr.length || F.q);
     const card = j => jobCard(j, j.id === App.selected).replace('class="fcard ', `class="fcard ${pick() && pick().has(j.id) ? 'picked' : ''} `);
     $('#flist').innerHTML = !L.length ? emptyState('No job matches these filters.')

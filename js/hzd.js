@@ -52,9 +52,9 @@ const Hzd = {
   /* a job created since the last meeting: its whole line is red, as in the ship's file */
   fresh(j) { const last = this.cfg().lastMeeting || '', d = this.created(j); return !!last && !this.closed(j) && (d > last || (d === last && this.since(j.createdAt))); },
   /* comments: everybody may add one; each keeps its author and its date */
-  note(text) { const u = Auth.user || {}; return { id: uid('hn'), text: String(text).trim(), by: u.id || '', name: u.id ? uName(u) : '', func: u.func || '', at: nowISO() }; },
+  note(text) { const u = Auth.user || {}; return { id: uid('hn'), text: String(text).trim(), by: u.id || '', name: u.id ? uName(u) : '', func: u.func || '', title: u.title || '', at: nowISO() }; },
   noteHead(n) {
-    const d = String(n.at || '').slice(0, 10), f = n.func ? funcLabel(n.func) : '';
+    const d = String(n.at || '').slice(0, 10), f = n.title || (n.func ? funcLabel(n.func) : '');
     return (d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) + ' ' : '') + (n.name && f && n.name !== f ? n.name + ' (' + f + ')' : n.name || f || '?') + ': ';
   },
   addNote(id, text) {
