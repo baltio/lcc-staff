@@ -368,6 +368,24 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.chip:focus-visible{o
 .badge.st-completed{background:#eceff1;color:#455a64;border-color:#cfd8dc}
 .badge.verify{background:#ede7f6;color:#4a2b8a;border-color:#d1c4e9}
 .kpis.k3{grid-template-columns:repeat(3,1fr)}
+@media (min-width:640px){.kpis.k4{grid-template-columns:repeat(4,1fr)}}
+/* statistics: series 1 blue, series 2 orange (fixed order), overdue = critical; marks sit on the card surface */
+:root,.theme-charcot{--st1:#257de0;--st2:#f47230;--st-crit:#dc3c3d;--st-grid:#e3e9ef;--st-axis:#b9c4d0}
+.theme-nuit,.theme-passerelle{--st1:#338ced;--st2:#e76624;--st-crit:#eb6263;--st-grid:#243246;--st-axis:#3b4c63}
+.kpis.k4{margin:.8rem 0}.st-sub{margin:-.2rem 0 .6rem}
+.st-grid{display:grid;gap:0 .9rem;grid-template-columns:1fr}@media (min-width:1000px){.st-grid{grid-template-columns:1fr 1fr}}
+.st-leg{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.85rem;color:var(--muted);margin:.1rem 0 .5rem}.st-leg i,.st-tip i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:.35rem}
+.st-plot{position:relative;width:100%;min-height:230px}.st-plot svg{display:block}
+.st-plot .gr{stroke:var(--st-grid);stroke-width:1}.st-plot .ax{stroke:var(--st-axis);stroke-width:1}.st-plot .ch{stroke:var(--st-axis);stroke-width:1}
+.st-plot .tk{font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums}.st-plot .vl{font-size:12px;font-weight:700;fill:var(--text)}.st-plot .pt{stroke:var(--surface);stroke-width:2}
+.st-tip{position:absolute;z-index:3;pointer-events:none;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:.4rem .55rem;font-size:.82rem;white-space:nowrap}
+.st-tip div{display:flex;align-items:center;gap:.2rem;margin-top:.15rem}.st-tip div span{flex:1;color:var(--muted);margin-right:.8rem}
+.st-tbl{margin-top:.5rem;font-size:.9rem}.st-tbl summary{cursor:pointer;color:var(--muted)}.st-tbl .tbl th{position:static}
+.st-bars{display:grid;gap:.35rem}.st-row{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:.6rem;align-items:center;font-size:.9rem}
+.st-bars.wide .st-row{grid-template-columns:minmax(120px,56%) 1fr auto}.st-bars.wide .st-l{white-space:normal}
+.st-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-b{display:flex;gap:2px;height:10px}.st-b i{display:block;height:10px;border-radius:0 4px 4px 0;min-width:2px}.st-b i.s1{background:var(--st1)}.st-b i.s2{background:var(--st2)}
+.st-v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;min-width:2.5rem;text-align:right}.st-v .muted{font-weight:400}.st-row:hover .st-l{font-weight:600}
+.st-grid h3{margin:.8rem 0 .4rem;font-size:.95rem}.st-grid h3:first-of-type{margin-top:0}
 @media (min-width:640px){.kpis.k6{grid-template-columns:repeat(6,1fr)}}
 .kpi.pax{border-top-color:var(--pr-pax,#7b1fa2)}
 /* ---------- HZD (2.12.0) ---------- */

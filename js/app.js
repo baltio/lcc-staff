@@ -2,7 +2,7 @@
 'use strict';
 
 const NAV = {
-  manager: [['home', 'lighthouse', 'Dashboard'], ['jobs', 'clipboard', 'Jobs'], ['new', 'plus', 'New job'], ['plan', 'shipplan', 'Ship plan'], ['hzd', 'zerodef', 'HZD'], ['calendar', 'calendar', 'Due dates'], null, ['reports', 'printer', 'Work lists & reports'], ['cruises', 'ship', 'Cruises'], ['crew', 'crew', 'Crew & PINs'], ['devices', 'phone', 'Devices'], ['settings', 'gear', 'Settings']],
+  manager: [['home', 'lighthouse', 'Dashboard'], ['jobs', 'clipboard', 'Jobs'], ['new', 'plus', 'New job'], ['plan', 'shipplan', 'Ship plan'], ['hzd', 'zerodef', 'HZD'], ['calendar', 'calendar', 'Due dates'], null, ['reports', 'printer', 'Work lists & reports'], ['stats', 'chart', 'Statistics'], ['cruises', 'ship', 'Cruises'], ['crew', 'crew', 'Crew & PINs'], ['devices', 'phone', 'Devices'], ['settings', 'gear', 'Settings']],
   service: [['home', 'lighthouse', 'Home'], ['new', 'plus', 'Report a problem'], ['jobs', 'clipboard', 'My reports'], ['plan', 'shipplan', 'Ship plan'], null, ['settings', 'gear', 'Settings']],
   technician: [['home', 'lighthouse', 'Home'], ['jobs', 'clipboard', 'My jobs'], ['plan', 'shipplan', 'Ship plan'], ['calendar', 'calendar', 'Due dates'], ['new', 'plus', 'Report a problem'], null, ['settings', 'gear', 'Settings']]
 };
@@ -82,6 +82,7 @@ const App = {
         case 'edit': JobView.edit(id); break;
         case 'plan': Views.plan(params); break;
         case 'hzd': if (Auth.isManager()) Hzd.page(); else Views.home(); break;
+        case 'stats': if (Auth.isManager()) Stats.page(); else Views.home(); break;
         case 'calendar': Views.calendar(); break;
         case 'reports': Views.reports(); break;
         case 'cruises': Views.cruises(); break;
