@@ -106,7 +106,7 @@ const Reports = {
 
   /* report of one cruise: what was reported during it, what was done, what is left for the next one */
   cruiseDoc(c) {
-    const L = cruiseJobs(c).filter(j => !j.deleted);
+    const L = cruiseJobs(c).filter(j => !j.deleted && inCruiseReport(j));
     const done = L.filter(j => j.status === 'completed');
     const open = Store.sort(L.filter(j => Store.isActive(j)));
     const days = j => j.completion ? daysBetween(j.reportedAt.slice(0, 10), j.completion.date.slice(0, 10)) : null;

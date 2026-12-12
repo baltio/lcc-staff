@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.15.0';
+const APP_VERSION = '2.16.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
@@ -172,6 +172,9 @@ function funcShort(f) { return funcLabel(f).split(' (')[0]; }
 /* A profile may have no personal name: the function is then shown. A name equal to the function counts as no name. */
 function hasName(u) { if (!u || !u.name || !u.name.trim()) return false; const n = norm(u.name); return n !== norm(funcLabel(u.func)) && n !== norm(funcShort(u.func)); }
 /* the function of a profile: its own title when a manager renamed it (Crew & PINs), else the label of the function */
+/* the Staff Captain may keep a job out of the cruise report (job.noCruise): it stays in the app, the statistics and the backups */
+function canHideFromCruise() { return !!(Auth.user && Auth.user.func === 'staff_captain'); }
+function inCruiseReport(j) { return !j.noCruise; }
 function userFunc(u) { return !u ? '—' : (u.title && String(u.title).trim()) || funcLabel(u.func); }
 function uName(u) { return !u ? '—' : hasName(u) ? u.name : userFunc(u); }
 /* second line under the name: the function, or the profile type when the function is already the title */
@@ -280,7 +283,7 @@ const Store = {
   },
   updateJob(id, patch) {
     const j = this.job(id); if (!j) return;
-    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger', cabins: 'cabins', spaces: 'places', hzd: 'HZD follow-up', hzdNotes: 'HZD comment', checklist: 'checklist', ckPlaces: 'checklist', ext: 'technical stop / contractor' };
+    const names = { title: 'title', type: 'type', description: 'description', instructions: 'instructions', loc: 'location', photos: 'photos', reporter: 'reported by', pax: 'passenger', cabins: 'cabins', spaces: 'places', hzd: 'HZD follow-up', hzdNotes: 'HZD comment', noCruise: 'Cruise report', checklist: 'checklist', ckPlaces: 'checklist', ext: 'technical stop / contractor' };
     const changed = [];
     Object.keys(patch).forEach(k => {
       if (JSON.stringify(j[k]) === JSON.stringify(patch[k])) return;

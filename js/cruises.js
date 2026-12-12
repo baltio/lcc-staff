@@ -158,7 +158,7 @@ const Cruises = {
 
   /* Maintenance Report in the former Excel layout: one tab per trade, + status, completion date, days */
   excel(c) {
-    const L = (c ? cruiseJobs(c) : Store.jobs()).filter(j => !j.deleted);
+    const L = (c ? cruiseJobs(c).filter(inCruiseReport) : Store.jobs()).filter(j => !j.deleted);
     if (!L.length) { toast('No job reported during this cruise.', 'err'); return; }
     const title = 'Maintenance Report' + (c ? ' — ' + c.code : '');
     downloadBlob(this.excelBlob(L, title), safeFileName(title + ' ' + todayISO()) + '.xlsx');

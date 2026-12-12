@@ -29,7 +29,7 @@ function jobCard(j, sel) {
     <div class="grow">
       <div class="t">${j.title ? ut(j.title) : '(no title)'}</div>
       <div class="meta"><span>${esc(j.num)}</span><span>${j.trade ? funcIcon(j.trade) + ' ' : ico('user') + ' '}${esc(inChargeText(j))}</span>${j.loc ? `<span>${ico('pin')} ${esc(j.loc.zoneName || '')}${j.loc.deck ? ' · ' + DECK_LABEL(j.loc.deck) : ''}</span>` : ''}${(j.cabins || []).length ? `<span class="cabs" translate="no">🚪 ${esc(jobCabins(j).join(' '))}</span>` : ''}${(j.spaces || []).length ? `<span>📍 +${j.spaces.length}</span>` : ''}${(j.links || []).length ? `<span>🔗 ${j.links.length}</span>` : ''}</div>
-      <div class="badges">${prioBadge(j)}${j.pax && j.pax.lang ? ` <span class="badge">🗣 ${esc(j.pax.lang)}</span>` : ''} ${statusBadge(j.status)} ${dueBadge(j)} ${v ? '<span class="badge verify">✔ To check</span>' : ''}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${Store.isHoldLate(j) ? '<span class="badge late">Part late</span>' : ''}${(j.checklist || []).length ? `<span class="badge ${ckDone(j) === j.checklist.length ? 'ok' : ''}">☑ ${ckDone(j)}/${j.checklist.length}</span>` : ''}${jobExt(j) ? `<span class="badge ext">${EXT[jobExt(j)].ico} ${EXT[jobExt(j)].label}</span>` : ''}</div>
+      <div class="badges">${prioBadge(j)}${j.pax && j.pax.lang ? ` <span class="badge">🗣 ${esc(j.pax.lang)}</span>` : ''} ${statusBadge(j.status)} ${dueBadge(j)} ${v ? '<span class="badge verify">✔ To check</span>' : ''}${j.verified ? '<span class="badge">✔ Checked</span>' : ''}${j.noCruise && canHideFromCruise() ? '<span class="badge">🚫 Not in the cruise report</span>' : ''}${Store.isHoldLate(j) ? '<span class="badge late">Part late</span>' : ''}${(j.checklist || []).length ? `<span class="badge ${ckDone(j) === j.checklist.length ? 'ok' : ''}">☑ ${ckDone(j)}/${j.checklist.length}</span>` : ''}${jobExt(j) ? `<span class="badge ext">${EXT[jobExt(j)].ico} ${EXT[jobExt(j)].label}</span>` : ''}</div>
     </div></a>`;
 }
 function emptyState(msg, action) { return `<div class="empty"><div class="empty-ico">${ico('compass')}</div><p>${msg}</p>${action || ''}</div>`; }
@@ -77,14 +77,31 @@ function scopeBarHTML() {
   return `<div class="chips scope-bar" id="scope"><button class="chip ${all ? '' : 'on'}" data-s="mine"><b>My trades</b>${sc.map(t => `<span class="sc-t">${funcIcon(t)} ${funcShort(t)}</span>`).join('')}</button><button class="chip ${all ? 'on' : ''}" data-s="all">All jobs</button></div>`;
 }
 function bindScope(redraw) { $$('#scope .chip').forEach(c => c.onclick = () => { App.filters.s = c.dataset.s; redraw(); }); }
+/* My dashboard (2.16.0): each person chooses the order of the list "To do", how many jobs it shows and the cards on the dashboard.
+   Kept in the profile (user.dash), so it follows the person on every device. */
+const DASH_SORTS = [['created', 'Newest first'], ['oldest', 'Oldest first'], ['prio', 'Priority'], ['due', 'Due date'], ['trade', 'Person in charge']];
+const DASH_CARDS = {
+  manager: [['kpis', 'Figures at the top'], ['cruise', 'Cruise of the day'], ['check', 'Completed — to check'], ['hold', 'On hold'], ['new', 'New — not seen yet'], ['trade', 'Active jobs by person in charge'], ['tech', 'By technician'], ['ext', 'Technical stop / outside contractor']],
+  technician: [['kpis', 'Figures at the top'], ['colleagues', 'Assigned to colleagues'], ['done', 'Completed by me']],
+  service: [['done', 'Recently completed']]
+};
+const Dash = {
+  cfg() { return Object.assign({ sort: 'created', n: 8, hide: [], hzd: false }, (Auth.user && Auth.user.dash) || {}); },
+  set(patch) { Store.saveUser(Object.assign({}, Auth.user, { dash: Object.assign(this.cfg(), patch) })); Auth.refresh(); },
+  on(k) { return !this.cfg().hide.includes(k); },
+  sort(L) { const s = this.cfg().sort; return s === 'oldest' ? calSort(L, 'created').reverse() : calSort(L, s); },
+  prune() { $$('#view [data-dash]').forEach(c => { if (!this.on(c.dataset.dash)) c.outerHTML = ''; }); },
+  sortLabel() { return (DASH_SORTS.find(x => x[0] === this.cfg().sort) || DASH_SORTS[0])[1]; },
+  head(title) { return `<h2 class="row" style="gap:.5rem"><span class="grow">${title}</span><a class="small muted dash-sort" href="#/settings" title="${esc(I18n.tr('Change in Settings'))}">⇅ ${esc(I18n.tr(this.sortLabel()))}</a></h2>`; }
+};
 const scoped = L => App.filters.s === 'all' ? L : L.filter(j => Store.inScope(j));
 
 Views.homeManager = () => {
   // the HZD jobs have their own page: on the dashboard they only count in the HZD card
-  const every = scoped(Store.jobs()), all = every.filter(j => jobCat(j) !== 'hzd');
+  const DC = Dash.cfg(), every = scoped(Store.jobs()), all = DC.hzd ? every : every.filter(j => jobCat(j) !== 'hzd');
   const act = all.filter(j => Store.isActive(j));
   const late = act.filter(j => Store.isLate(j));
-  const urgent = Store.sort(act.filter(j => jobCat(j) === 'pax' || Store.isLate(j)));
+  const urgent = Dash.sort(act.filter(j => jobCat(j) === 'pax' || (DC.hzd && jobCat(j) === 'hzd') || Store.isLate(j))), nTodo = DC.n || urgent.length;
   const hold = Store.sort(act.filter(j => j.status === 'on_hold'));
   const check = all.filter(j => Store.toVerify(j)).sort((a, b) => (b.completion?.date || '').localeCompare(a.completion?.date || ''));
   const created = act.filter(j => j.status === 'created');
@@ -96,31 +113,32 @@ Views.homeManager = () => {
   $('#view').innerHTML = `
     ${heroHTML('<a class="btn primary" href="#/new">＋ New job</a><a class="btn" href="#/reports">🖨 Work lists</a>' + (Auth.canAdmin() ? '<a class="btn" href="#/crew">👥 Crew</a>' : ''))}
     ${scopeBarHTML()}
-    <div class="kpis k6">
+    ${Dash.on('kpis') ? `<div class="kpis k6">
       <a class="kpi" href="#/jobs?v=active"><div class="v">${act.length}</div><div class="l">Active jobs</div></a>
       <a class="kpi late" href="#/jobs?v=late"><div class="v">${late.length}</div><div class="l">Overdue</div></a>
       <a class="kpi crit" href="${Auth.isManager() ? '#/hzd' : '#/jobs?v=active&p=hzd'}"><div class="v">${every.filter(j => Store.isActive(j) && jobCat(j) === 'hzd').length}</div><div class="l">HZD</div></a>
       <a class="kpi pax" href="#/jobs?v=active&p=pax"><div class="v">${act.filter(j => jobCat(j) === 'pax').length}</div><div class="l">PAX</div></a>
       <a class="kpi soon" href="#/jobs?v=on_hold"><div class="v">${hold.length}</div><div class="l">On hold</div></a>
       <a class="kpi ok" href="#/jobs?v=check"><div class="v">${check.length}</div><div class="l">Completed — to check</div></a>
-    </div>
-    ${cruiseStrip()}
+    </div>` : ''}
+    ${Dash.on('cruise') ? cruiseStrip() : ''}
     ${storageWarnHTML()}
     ${informHTML()}
       <div class="grid grid-2 mt">
       <div>
-        <div class="card"><h2>To do</h2>${listHTML(urgent.slice(0, 8), 'Nothing to do. 👍')}${urgent.length > 8 ? `<p><a href="#/jobs?v=late">All (${urgent.length}) →</a></p>` : ''}</div>
-        <div class="card"><h2>Completed — to check (${check.length})</h2>${listHTML(check.slice(0, 6), 'Nothing to check.')}${check.length > 6 ? `<p><a href="#/jobs?v=check">All →</a></p>` : ''}</div>
-        <div class="card"><h2>On hold (${hold.length})</h2>${hold.length ? `<ul class="linklist">${hold.map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}<br><span class="muted small">${esc(j.hold ? j.hold.reason : '')}${j.hold && j.hold.eta ? ' · expected ' + fmtDate(j.hold.eta, { day: '2-digit', month: 'short' }) : ''}</span></a>${Store.isHoldLate(j) ? '<span class="badge late">late</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted">None.</p>'}</div>
+        <div class="card">${Dash.head('To do')}${listHTML(urgent.slice(0, nTodo), 'Nothing to do. 👍')}${urgent.length > nTodo ? `<p><a href="#/jobs?v=late">All (${urgent.length}) →</a></p>` : ''}</div>
+        <div class="card" data-dash="check"><h2>Completed — to check (${check.length})</h2>${listHTML(check.slice(0, 6), 'Nothing to check.')}${check.length > 6 ? `<p><a href="#/jobs?v=check">All →</a></p>` : ''}</div>
+        <div class="card" data-dash="hold"><h2>On hold (${hold.length})</h2>${hold.length ? `<ul class="linklist">${hold.map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}<br><span class="muted small">${esc(j.hold ? j.hold.reason : '')}${j.hold && j.hold.eta ? ' · expected ' + fmtDate(j.hold.eta, { day: '2-digit', month: 'short' }) : ''}</span></a>${Store.isHoldLate(j) ? '<span class="badge late">late</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted">None.</p>'}</div>
       </div>
       <div>
-        <div class="card"><h2>New — not seen yet (${created.length})</h2>${created.length ? `<ul class="linklist">${Store.sort(created).slice(0, 8).map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}</a><span class="small muted nowrap">${esc(inChargeText(j))}</span></li>`).join('')}</ul>` : '<p class="muted">None.</p>'}
+        <div class="card" data-dash="new"><h2>New — not seen yet (${created.length})</h2>${created.length ? `<ul class="linklist">${Store.sort(created).slice(0, 8).map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}</a><span class="small muted nowrap">${esc(inChargeText(j))}</span></li>`).join('')}</ul>` : '<p class="muted">None.</p>'}
           ${unassigned.length ? `<p><a class="badge late" href="#/jobs?v=unassigned">${unassigned.length} job(s) without person in charge →</a></p>` : ''}</div>
-        <div class="card"><h2>Active jobs by person in charge</h2>${barsHTML(byTrade, r => '#/jobs?v=active&t=' + r.key)}</div>
-        <div class="card"><h2>By technician</h2>${barsHTML(byTech, r => '#/jobs?v=active&a=' + r.key)}<p class="small muted">Red: overdue.</p></div>
-        ${ext.length ? `<div class="card"><h2>🏗 Technical stop / outside contractor (${ext.length})</h2><ul class="linklist">${ext.slice(0, 8).map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}<br><span class="muted small">${EXT[jobExt(j)].ico} ${EXT[jobExt(j)].label}${j.ext.note ? ' — <span translate="no">' + esc(j.ext.note) + '</span>' : ''}</span></a></li>`).join('')}</ul>${ext.length > 8 ? `<p><a href="#/jobs?v=ext">All →</a></p>` : ''}</div>` : ''}
+        <div class="card" data-dash="trade"><h2>Active jobs by person in charge</h2>${barsHTML(byTrade, r => '#/jobs?v=active&t=' + r.key)}</div>
+        <div class="card" data-dash="tech"><h2>By technician</h2>${barsHTML(byTech, r => '#/jobs?v=active&a=' + r.key)}<p class="small muted">Red: overdue.</p></div>
+        ${ext.length ? `<div class="card" data-dash="ext"><h2>🏗 Technical stop / outside contractor (${ext.length})</h2><ul class="linklist">${ext.slice(0, 8).map(j => `<li>${prioBadge(j)}<a class="grow" href="#/job/${j.id}">${ut(j.title)}<br><span class="muted small">${EXT[jobExt(j)].ico} ${EXT[jobExt(j)].label}${j.ext.note ? ' — <span translate="no">' + esc(j.ext.note) + '</span>' : ''}</span></a></li>`).join('')}</ul>${ext.length > 8 ? `<p><a href="#/jobs?v=ext">All →</a></p>` : ''}</div>` : ''}
       </div>
     </div>`;
+  Dash.prune();
   bindScope(Views.homeManager);
   Blobs.hydrate($('#view')); bindInform();
 };
@@ -144,38 +162,40 @@ function cruiseStrip() {
 
 Views.homeService = () => {
   const mine = Store.visibleJobs();
-  const act = Store.sort(mine.filter(j => Store.isActive(j)));
+  const act = Dash.sort(mine.filter(j => Store.isActive(j)));
   const done = mine.filter(j => j.status === 'completed' && !j.deleted).sort((a, b) => (b.completion?.date || '').localeCompare(a.completion?.date || '')).slice(0, 10);
   $('#view').innerHTML = `
     ${heroHTML()}
     <a class="report-btn" href="#/new"><span>＋</span><div><b>Report a problem</b><small>Photo, place on the plan, priority — 1 minute</small></div></a>
     ${informHTML()}
     <div class="grid grid-2 mt">
-      <div class="card"><h2>My reports in progress (${act.length})</h2>${listHTML(act, 'No open report.')}</div>
-      <div class="card"><h2>Recently completed</h2>${listHTML(done, 'Nothing yet.')}</div>
+      <div class="card">${Dash.head(I18n.tr('My reports in progress') + ' (' + act.length + ')')}${listHTML(act, 'No open report.')}</div>
+      <div class="card" data-dash="done"><h2>Recently completed</h2>${listHTML(done, 'Nothing yet.')}</div>
     </div>`;
+  Dash.prune();
   Blobs.hydrate($('#view')); bindInform();
 };
 
 Views.homeTech = () => {
   const u = Auth.user;
-  const mine = Store.sort(Store.myJobs().filter(j => Store.isActive(j)));
-  const trade = Store.sort(Store.jobs().filter(j => Store.isActive(j) && j.trade === u.func && !mine.includes(j)));
+  const mine = Dash.sort(Store.myJobs().filter(j => Store.isActive(j)));
+  const trade = Dash.sort(Store.jobs().filter(j => Store.isActive(j) && j.trade === u.func && !mine.includes(j)));
   const done = Store.jobs().filter(j => j.status === 'completed' && j.completion && j.completion.by === u.id).sort((a, b) => b.completion.date.localeCompare(a.completion.date)).slice(0, 8);
   $('#view').innerHTML = `
     ${heroHTML('<a class="btn" href="#/new">＋ Report a problem</a><a class="btn" href="#/plan">⌖ Plan</a>')}
-    <div class="kpis k3">
+    <div class="kpis k3" data-dash="kpis">
       <a class="kpi" href="#/jobs?v=mine"><div class="v">${mine.length}</div><div class="l">My jobs</div></a>
       <a class="kpi late" href="#/jobs?v=mine"><div class="v">${mine.filter(j => Store.isLate(j)).length}</div><div class="l">Overdue</div></a>
       <a class="kpi soon" href="#/jobs?v=mine"><div class="v">${mine.filter(j => j.status === 'on_hold').length}</div><div class="l">On hold</div></a>
     </div>
     <div class="grid grid-2 mt">
-      <div class="card"><h2>My jobs to do</h2>${listHTML(mine, 'No job for you. 👍')}</div>
+      <div class="card">${Dash.head('My jobs to do')}${listHTML(mine, 'No job for you. 👍')}</div>
       <div>
-        ${trade.length ? `<div class="card"><h2>${esc(funcLabel(u.func))} — assigned to colleagues (${trade.length})</h2>${listHTML(trade)}</div>` : ''}
-        <div class="card"><h2>Completed by me</h2>${listHTML(done, 'Nothing yet.')}</div>
+        ${trade.length ? `<div class="card" data-dash="colleagues"><h2>${esc(funcLabel(u.func))} — assigned to colleagues (${trade.length})</h2>${listHTML(trade)}</div>` : ''}
+        <div class="card" data-dash="done"><h2>Completed by me</h2>${listHTML(done, 'Nothing yet.')}</div>
       </div>
     </div>`;
+  Dash.prune();
   Blobs.hydrate($('#view'));
 };
 

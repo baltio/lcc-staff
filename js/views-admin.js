@@ -203,6 +203,14 @@ Views.settings = () => {
         <label class="f">Text size</label><div class="chips" id="st-fs">${[[0.9, 'Small'], [1, 'Normal'], [1.65, 'Large'], [1.8, 'Extra large']].map(([k, l]) => `<button class="chip ${fs == k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
         <label class="f">Dictation language</label><select id="st-dl">${[['en-GB', 'English'], ['fr-FR', 'Français'], ['es-ES', 'Español'], ['it-IT', 'Italiano'], ['tl-PH', 'Filipino'], ['uk-UA', 'Українська']].map(([k, l]) => `<option value="${k}" ${Settings.get('dictLang', I18n.locale()) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
+      <div class="card" id="st-dash"><h2>My dashboard</h2>
+        <label class="f" for="st-dsort">${Auth.isManager() ? 'Order of the list “To do”' : Auth.profile() === 'technician' ? 'Order of the list “My jobs to do”' : 'Order of the list “My reports in progress”'}</label>
+        <select id="st-dsort">${DASH_SORTS.filter(([k]) => k !== 'trade' || Auth.isManager()).map(([k, l]) => `<option value="${k}" ${Dash.cfg().sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${Auth.isManager() ? `<label class="f" for="st-dn">Jobs shown in “To do”</label><select id="st-dn">${[5, 8, 15, 30, 0].map(n => `<option value="${n}" ${Dash.cfg().n === n ? 'selected' : ''}>${n || I18n.tr('All')}</option>`).join('')}</select>
+        <label class="row mt"><input type="checkbox" id="st-dhzd" ${Dash.cfg().hzd ? 'checked' : ''}> Show the HZD jobs on the dashboard</label>` : ''}
+        <label class="f">Cards shown</label><div class="chips" id="st-dcards">${(DASH_CARDS[Auth.profile()] || []).map(([k, l]) => `<button type="button" class="chip ${Dash.on(k) ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
+        <p class="small muted">Your choices are kept in your profile: they follow you on every device. <a href="#/home">See my dashboard →</a></p>
+      </div>
     </div>
     <div>
       <div class="card"><h2>This device</h2>
@@ -232,6 +240,9 @@ Views.settings = () => {
   $$('#st-th .chip').forEach(c => c.onclick = () => { App.setTheme(c.dataset.t); Views.settings(); });
   $$('#st-fs .chip').forEach(c => c.onclick = () => { Settings.set('fontScale', +c.dataset.f); App.applyTheme(); Views.settings(); });
   $('#st-dl').onchange = e => Settings.set('dictLang', e.target.value);
+  $('#st-dsort').onchange = e => { Dash.set({ sort: e.target.value }); toast('Saved', 'ok'); };
+  if ($('#st-dn')) { $('#st-dn').onchange = e => { Dash.set({ n: +e.target.value }); toast('Saved', 'ok'); }; $('#st-dhzd').onchange = e => { Dash.set({ hzd: e.target.checked }); toast('Saved', 'ok'); }; }
+  $$('#st-dcards .chip').forEach(c => c.onclick = () => { const k = c.dataset.k, h = Dash.cfg().hide; Dash.set({ hide: h.includes(k) ? h.filter(x => x !== k) : h.concat(k) }); c.classList.toggle('on', Dash.on(k)); });
   $$('#st-lang .chip').forEach(c => c.onclick = () => { const l = c.dataset.l; if (l === I18n.lang) return; Store.saveUser(Object.assign({}, Auth.user, { lang: l })); I18n.set(l); Auth.touch(); setTimeout(() => location.reload(), 300); });
   $('#st-lock').onchange = e => { Settings.set('autoLock', +e.target.value); Auth.touch(); };
   $('#st-ph').onclick = async () => { const p = await profilePhoto(); if (p) { Store.saveUser(Object.assign({}, u, { photo: p })); Auth.refresh(); App.render(); } };

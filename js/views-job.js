@@ -366,6 +366,7 @@ JobView.edit = (id) => {
       ${prof !== 'service' ? `<label class="f">Done on board?</label>
       <div class="chips" id="fe-ext"><button type="button" class="chip ${!jobExt(D) ? 'on' : ''}" data-v="">✔ On board</button>${Object.entries(EXT).map(([k, e]) => `<button type="button" class="chip ${jobExt(D) === k ? 'on' : ''}" data-v="${k}">${e.ico} ${e.label}</button>`).join('')}</div>
       <input type="text" id="fe-extn" value="${esc(D.ext ? D.ext.note || '' : '')}" placeholder="Company, port, planned date…" style="margin-top:.4rem" ${jobExt(D) ? '' : 'hidden'}>` : ''}
+      ${canHideFromCruise() ? `<label class="row mt nocr"><input type="checkbox" id="fe-nocr" ${D.noCruise ? 'checked' : ''}> <span><b>Not in the cruise report</b> <span class="muted small">(Staff Captain only — the job stays in the app)</span></span></label>` : ''}
       <div class="grid grid-2">
         <div><label class="f" for="fe-rpb">Reported by</label><input type="text" id="fe-rpb" list="fe-rpbl" value="${esc(D.reporter || '')}" placeholder="Who saw the problem? (empty = you)"><datalist id="fe-rpbl">${Store.users().map(u => `<option value="${esc(uName(u))}">${esc(uSub(u))}</option>`).join('')}${REPORTERS.map(r => `<option value="${I18n.tr(r)}">`).join('')}</datalist>
           <div class="chips" id="fe-rpq" style="margin-top:.4rem"><button type="button" class="chip" data-r="${esc(uName(Auth.user))}">🙋 Me</button>${REPORTERS.map(r => `<button type="button" class="chip" data-r="${I18n.tr(r)}">${r}</button>`).join('')}</div>
@@ -547,6 +548,7 @@ JobView.edit = (id) => {
     D.checklist = syncChecklist(D.checklist, jobPlaces(Object.assign({}, D, { cabins })), D.ckPlaces);
     const fields = { reporter: D.reporter, pax: D.pax, title: D.title, trade: D.trade, assignees: D.assignees, cat: D.cat, priority: D.priority, type: D.type, photos: D.photos, description: D.description, instructions: D.instructions, loc: D.loc, cabins, spaces: D.spaces, checklist: D.checklist, ckPlaces: D.ckPlaces, reportedAt: D.reportedAt, due: D.due, dueDate: D.dueDate };
     if (hzd) fields.hzd = hzd;
+    if ($('#fe-nocr') && $('#fe-nocr').checked !== !!D.noCruise) fields.noCruise = $('#fe-nocr').checked;
     if (hzdNote) fields.hzdNotes = ((src && src.hzdNotes) || []).concat(hzdNote);
     if ($('#fe-ext')) {
       const note = $('#fe-extn').value.trim();

@@ -143,6 +143,12 @@ const FR = {
   '＋ New HZD': '＋ Nouveau HZD', '⇪ Import the Excel report': '⇪ Importer le rapport Excel', 'Open': 'Ouverts', 'New since the last meeting': 'Nouveaux depuis la dernière réunion', 'Closed since the last meeting': 'Clos depuis la dernière réunion',
   'Last meeting': 'Dernière réunion', 'This meeting': 'Cette réunion', 'Empty = today': 'Vide = aujourd\'hui', 'Closed': 'Clos', 'No progress': 'Pas d\'avancement', 'Cancelled': 'Annulé',
   'The sections follow the two dates. In red: changed since the last meeting. A job closed before the last meeting leaves the report.': 'Les sections suivent ces deux dates. En rouge : modifié depuis la dernière réunion. Un job clos avant la dernière réunion sort du rapport.',
+  // 2.16.0
+  'My dashboard': 'Mon tableau de bord', 'Saved': 'Enregistré', 'Newest first': 'Plus récents en haut', 'Oldest first': 'Plus anciens en haut', 'Change in Settings': 'Modifier dans les Paramètres',
+  'Jobs shown in “To do”': 'Jobs affichés dans « À traiter »', 'Show the HZD jobs on the dashboard': 'Afficher les jobs HZD sur le tableau de bord', 'Cards shown': 'Cartes affichées', 'Figures at the top': 'Chiffres en haut', 'Cruise of the day': 'Croisière du jour', 'Assigned to colleagues': 'Assignés aux collègues',
+  'Your choices are kept in your profile: they follow you on every device.': 'Vos choix sont gardés dans votre profil : ils vous suivent sur tous les appareils.', 'See my dashboard →': 'Voir mon tableau de bord →',
+  'Order of the list “To do”': 'Ordre de la liste « À traiter »', 'Order of the list “My jobs to do”': 'Ordre de la liste « Mes jobs à faire »', 'Order of the list “My reports in progress”': 'Ordre de la liste « Mes signalements en cours »',
+  'Not in the cruise report': 'Hors rapport de croisière', '🚫 Not in the cruise report': '🚫 Hors rapport de croisière', '(Staff Captain only — the job stays in the app)': '(Second Capitaine uniquement — le job reste dans l\'application)',
   // 2.15.0
   'Function title': 'Intitulé de la fonction', '(optional — to rename the function of this profile, e.g. “2nd Carpenter”)': '(facultatif — pour renommer la fonction de ce profil, ex. « 2nd Carpenter »)', 'The HZD jobs are not listed here: choose the HZD category, or open the': 'Les jobs HZD ne sont pas listés ici : choisissez la catégorie HZD, ou ouvrez la', 'HZD page': 'page HZD',
   // 2.14.0 — statistics
