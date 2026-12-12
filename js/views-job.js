@@ -325,7 +325,7 @@ JobView.edit = (id) => {
   const canAssign = prof !== 'service';
   App.dirtyForm = true;
   $('#view').innerHTML = `
-    <form id="fe" class="card" autocomplete="off" onsubmit="return false">
+    <form id="fe" class="card" autocomplete="off">
       <h1 style="margin-top:0">${isNew ? (prof === 'service' ? 'Report a problem' : 'New job') : 'Edit ' + esc(src.num)}</h1>
       <label class="f" for="fe-title">Title *</label>
       <div class="with-mic"><input type="text" id="fe-title" value="${esc(D.title)}" placeholder="e.g. Leak under washbasin cabin 412" maxlength="140"></div>
@@ -399,6 +399,7 @@ JobView.edit = (id) => {
   single('#fe-prio', 'priority');
   single('#fe-cat', 'cat', () => { $('#fe-pax').hidden = D.cat !== 'pax' && !paxVal(); $('#fe-hzd').hidden = D.cat !== 'hzd'; });
   Hzd.bind($('#fe-hzd'));
+  $('#fe').addEventListener('submit', e => e.preventDefault()); // Enter in a field never reloads the page (no inline handler: CSP)
   single('#fe-type', 'type');
   $$('#fe-rpq .chip').forEach(c => c.onclick = () => { $('#fe-rpb').value = c.dataset.r; });
   single('#fe-due', 'due', setDue);

@@ -66,6 +66,7 @@ const App = {
     const { route, id, params, hasQuery } = this.parse();
     if (route === 'join') { this.join(params); return; }
     if (!Auth.user) { Lock.render(); return; }
+    if (!this._notes) { this._notes = true; setTimeout(() => { if (Auth.user) Notes.showNew(); }, 900); }
     this.route = route;
     if (route !== 'new' && route !== 'edit') this.dirtyForm = false;
     window.scrollTo(0, 0);

@@ -385,6 +385,7 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible,.chip:focus-visible{o
 .st-bars.wide .st-row{grid-template-columns:minmax(120px,56%) 1fr auto}.st-bars.wide .st-l{white-space:normal}
 .st-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-b{display:flex;gap:2px;height:10px}.st-b i{display:block;height:10px;border-radius:0 4px 4px 0;min-width:2px}.st-b i.s1{background:var(--st1)}.st-b i.s2{background:var(--st2)}
 .st-v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;min-width:2.5rem;text-align:right}.st-v .muted{font-weight:400}.st-row:hover .st-l{font-weight:600}
+.rn{border-top:1px solid var(--line);padding:.45rem 0}.rn:first-of-type{border-top:0}.rn summary{cursor:pointer}.rn ul{margin:.4rem 0 .2rem;padding-left:1.2rem}.rn li{margin:.2rem 0;font-size:.92rem}
 .st-grid h3{margin:.8rem 0 .4rem;font-size:.95rem}.st-grid h3:first-of-type{margin-top:0}
 @media (min-width:640px){.kpis.k6{grid-template-columns:repeat(6,1fr)}}
 .kpi.pax{border-top-color:var(--pr-pax,#7b1fa2)}

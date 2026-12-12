@@ -211,6 +211,7 @@ Views.settings = () => {
         <label class="f">Cards shown</label><div class="chips" id="st-dcards">${(DASH_CARDS[Auth.profile()] || []).map(([k, l]) => `<button type="button" class="chip ${Dash.on(k) ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
         <p class="small muted">Your choices are kept in your profile: they follow you on every device. <a href="#/home">See my dashboard →</a></p>
       </div>
+      ${Notes.card()}
     </div>
     <div>
       <div class="card"><h2>This device</h2>
@@ -223,7 +224,7 @@ Views.settings = () => {
       <div class="card"><h2>Share the app</h2>
         <p class="small muted">Address of LCC Maintenance, to open it on another PC, smartphone or tablet:</p>
         <div class="share-row"><div class="qr-box sm">${QR.svg(appURL(), { px: 150, label: 'LCC Maintenance' })}<span class="small muted">Scan with the phone camera</span></div>
-        <div class="grow"><input type="text" readonly id="st-url" value="${esc(appURL())}" translate="no" onclick="this.select()">
+        <div class="grow"><input type="text" readonly id="st-url" value="${esc(appURL())}" translate="no">
         <div class="btn-row mt"><button class="btn primary" id="st-ucp">⧉ Copy the link</button>${navigator.share ? '<button class="btn" id="st-ush">📤 Share</button>' : ''}<a class="btn" href="mailto:?subject=${encodeURIComponent(APP_NAME)}&body=${encodeURIComponent(appURL())}">✉ E-mail</a></div></div></div>
         <ul class="small share-help">
           <li><b>Another person on this device:</b> lock it (padlock) and sign in with their profile and PIN. Nothing to install.</li>
@@ -256,11 +257,13 @@ Views.settings = () => {
   $('#st-upd').onclick = () => App.checkUpdate();
   $('#st-pack').onclick = () => Pack.askImport();
   $('#st-unlink').onclick = async () => {
-    if (Store.dirty && !(await confirmBox('Some changes have not been sent yet. They will be lost.', 'Continue', true))) return;
+    const unsent = (await DB.blobKeys()).filter(k => { const m = Store.data.blobIndex[k]; return m && !m.fileId && !m.deleted; }).length;
+    if ((Store.dirty || unsent) && !(await confirmBox(I18n.tr('Some changes have not been sent yet. They will be lost.') + (unsent ? ' ' + I18n.tr(unsent + ' photo(s) not sent yet.') : ''), 'Continue', true))) return;
     if (!(await confirmBox('Unlink this device? Its local copy is erased; a new invitation link will be needed.', 'Unlink', true))) return;
     await Relay.unlink(); Auth.lock(); location.hash = '#/home';
   };
   const v1 = $('#st-v1'); if (v1) v1.onclick = () => Migration.run();
+  $('#st-url').onclick = e => e.target.select();
   $('#st-ucp').onclick = async () => { try { await navigator.clipboard.writeText(appURL()); } catch (e) { $('#st-url').select(); document.execCommand('copy'); } toast('Link copied', 'ok'); };
   const sh = $('#st-ush'); if (sh) sh.onclick = () => navigator.share({ title: APP_NAME, text: APP_NAME + ' — Le Commandant Charcot', url: appURL() }).catch(() => {});
   const inv = $('#st-inv'); if (inv) inv.onclick = () => Views.newInvite();

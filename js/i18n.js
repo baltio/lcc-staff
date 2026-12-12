@@ -143,6 +143,8 @@ const FR = {
   '＋ New HZD': '＋ Nouveau HZD', '⇪ Import the Excel report': '⇪ Importer le rapport Excel', 'Open': 'Ouverts', 'New since the last meeting': 'Nouveaux depuis la dernière réunion', 'Closed since the last meeting': 'Clos depuis la dernière réunion',
   'Last meeting': 'Dernière réunion', 'This meeting': 'Cette réunion', 'Empty = today': 'Vide = aujourd\'hui', 'Closed': 'Clos', 'No progress': 'Pas d\'avancement', 'Cancelled': 'Annulé',
   'The sections follow the two dates. In red: changed since the last meeting. A job closed before the last meeting leaves the report.': 'Les sections suivent ces deux dates. En rouge : modifié depuis la dernière réunion. Un job clos avant la dernière réunion sort du rapport.',
+  // 2.17.0
+  'Update notes': 'Notes de mise à jour', 'This version': 'Cette version', 'What is new': 'Nouveautés', 'All the notes are in Settings › Update notes.': 'Toutes les notes sont dans Paramètres › Notes de mise à jour.',
   // 2.16.0
   'My dashboard': 'Mon tableau de bord', 'Saved': 'Enregistré', 'Newest first': 'Plus récents en haut', 'Oldest first': 'Plus anciens en haut', 'Change in Settings': 'Modifier dans les Paramètres',
   'Jobs shown in “To do”': 'Jobs affichés dans « À traiter »', 'Show the HZD jobs on the dashboard': 'Afficher les jobs HZD sur le tableau de bord', 'Cards shown': 'Cartes affichées', 'Figures at the top': 'Chiffres en haut', 'Cruise of the day': 'Croisière du jour', 'Assigned to colleagues': 'Assignés aux collègues',
@@ -488,7 +490,7 @@ const FR_RULES = [
   [/^Make (\d+) photo\(s\) of archived jobs smaller$/, 'Réduire $1 photo(s) des jobs archivés'],
   [/^Delete (\d+) archived job\(s\) older than (\d+) months$/, 'Supprimer $1 job(s) archivé(s) depuis plus de $2 mois'],
   [/^(\d+) not in the last backup$/, '$1 absent(s) de la dernière sauvegarde'],
-  [/^(\d+) HZD job\(s\) created, (\d+) updated$/, '$1 job(s) HZD créé(s), $2 mis à jour'],
+  [/^(\d+) photo\(s\) not sent yet\.$/, '$1 photo(s) pas encore envoyée(s).'], [/^(\d+) HZD job\(s\) created, (\d+) updated$/, '$1 job(s) HZD créé(s), $2 mis à jour'],
   [/^Empty the bin: (\d+) job\(s\) deleted more than (\d+) days ago$/, 'Vider la corbeille : $1 job(s) supprimé(s) depuis plus de $2 jours'],
   [/^Delete (\d+) file\(s\) no longer used$/, 'Supprimer $1 fichier(s) inutilisé(s)'],
   [/^(\d+) completed job\(s\) wait for the manager check or the guest information: not archived\.$/, '$1 job(s) terminé(s) attendent le contrôle du manager ou l\'information du passager : non archivés.'],

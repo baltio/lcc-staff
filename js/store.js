@@ -1,7 +1,7 @@
 /* Data model: jobs, crew profiles, permissions */
 'use strict';
 
-const APP_VERSION = '2.16.0';
+const APP_VERSION = '2.17.0';
 const APP_NAME = 'LCC Maintenance';
 const DATA_FORMAT = 2;
 
